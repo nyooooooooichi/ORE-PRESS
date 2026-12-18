@@ -5,42 +5,28 @@ namespace OrePress.Tests
 {
     public sealed class FactoryModelTests
     {
-        static void Cycle(FactoryModel model)
-        {
-            for (int i = 0; i < 5; i++) model.Advance(.25);
-        }
-
         [Test] public void StarterIsFreeAndGrantedOnce()
         {
             var model = new FactoryModel();
             Assert.That(model.OreCount, Is.Zero);
-            Assert.That(model.Advance(10), Is.Zero);
+            Assert.That(model.CreditCrush(0), Is.Zero);
             Assert.That(model.Start(), Is.True);
             Assert.That(model.Start(), Is.False);
             Assert.That(model.OreCount, Is.EqualTo(1));
             Assert.That(model.State.cash, Is.Zero);
+            Assert.That(model.NextOreTier,Is.EqualTo(0));
         }
 
-        [Test] public void PayExactlyOncePerCompletedCycle()
+        [Test] public void OnlyExplicitCrushCreditsSingleOre()
         {
             var model = new FactoryModel();
             model.Start();
-            for (int i=0;i<4;i++) Assert.That(model.Advance(.25), Is.Zero);
-            Assert.That(model.Advance(.25), Is.EqualTo(10));
-            Assert.That(model.State.cash, Is.EqualTo(10));
-            Assert.That(model.State.stageIncome, Is.EqualTo(10));
-            Assert.That(model.Advance(0), Is.Zero);
-        }
-
-        [Test] public void InvalidElapsedTimeDoesNotAwardCash()
-        {
-            var model = new FactoryModel();
-            model.Start();
-            Assert.That(model.Advance(-5), Is.Zero);
-            Assert.That(model.Advance(double.NaN), Is.Zero);
-            Assert.That(model.Advance(double.PositiveInfinity), Is.Zero);
-            Assert.That(model.Advance(86400), Is.Zero);
-            Assert.That(model.State.cash, Is.Zero);
+            Assert.That(model.State.cash,Is.Zero);
+            Assert.That(model.CreditCrush(-1),Is.Zero);
+            Assert.That(model.CreditCrush(10),Is.Zero);
+            Assert.That(model.CreditCrush(0),Is.EqualTo(10));
+            Assert.That(model.State.cash,Is.EqualTo(10));
+            Assert.That(model.State.stageIncome,Is.EqualTo(10));
         }
 
         [Test] public void BuyingAndMergingSpendCashWithoutReducingEarnedProgress()
@@ -48,15 +34,24 @@ namespace OrePress.Tests
             var model = new FactoryModel();
             model.Start();
             Assert.That(model.Buy(), Is.False);
-            for (int i=0;i<15;i++) Cycle(model);
+            for(int i=0;i<15;i++)model.CreditCrush(0);
             Assert.That(model.State.cash, Is.EqualTo(150));
             Assert.That(model.Buy(), Is.True);
             Assert.That(model.OreCount, Is.EqualTo(2));
             Assert.That(model.Merge(), Is.True);
             Assert.That(model.OreCount, Is.EqualTo(1));
-            Assert.That(model.PressValue, Is.EqualTo(30));
+            Assert.That(model.NextOreValue, Is.EqualTo(30));
             Assert.That(model.State.cash, Is.EqualTo(15));
             Assert.That(model.State.stageIncome, Is.EqualTo(150));
+        }
+
+        [Test] public void InFlightOreKeepsItsSpawnedTierAfterMerge()
+        {
+            var state=new FactoryState{started=true,cash=100};state.ores[0]=2;
+            var model=new FactoryModel(state);int spawned=model.NextOreTier;
+            Assert.That(model.Merge(),Is.True);
+            Assert.That(model.NextOreTier,Is.EqualTo(1));
+            Assert.That(model.CreditCrush(spawned),Is.EqualTo(10));
         }
 
         [Test] public void UpgradeSpeedsUpCycle()
@@ -75,10 +70,10 @@ namespace OrePress.Tests
             var state = new FactoryState { started = true, stageIncome = 14990 };
             state.ores[0] = 1;
             var model = new FactoryModel(state);
-            Cycle(model);
+            model.CreditCrush(0);
             Assert.That(state.stageOneCleared, Is.True);
             Assert.That(state.pickaxe, Is.EqualTo(FactoryBalance.StageOnePickaxeReward));
-            Cycle(model);
+            model.CreditCrush(0);
             Assert.That(state.pickaxe, Is.EqualTo(FactoryBalance.StageOnePickaxeReward));
             Assert.That(state.IsValid(), Is.True);
         }
@@ -89,7 +84,7 @@ namespace OrePress.Tests
             Assert.That(FactoryBalance.Target(2), Is.EqualTo(200000L));
             Assert.That(FactoryBalance.Target(3), Is.EqualTo(202000L));
             Assert.That(FactoryBalance.Target(1000), Is.EqualTo(4109235494L));
-            for (int i = 2; i <= 1000; i++) Assert.That(FactoryBalance.Target(i), Is.GreaterThan(FactoryBalance.Target(i - 1)));
+            for(int i=2;i<=1000;i++)Assert.That(FactoryBalance.Target(i),Is.GreaterThan(FactoryBalance.Target(i-1)));
         }
 
         [TestCase(999L,"999")]
@@ -98,7 +93,7 @@ namespace OrePress.Tests
         [TestCase(200000L,"200K")]
         [TestCase(999999L,"1M")]
         [TestCase(1000000000L,"1B")]
-        public void DisplayUsesShortNumbers(long n,string expected) => Assert.That(FactoryBalance.Format(n), Is.EqualTo(expected));
+        public void DisplayUsesShortNumbers(long n,string expected)=>Assert.That(FactoryBalance.Format(n),Is.EqualTo(expected));
 
         [Test] public void RejectInvalidState()
         {

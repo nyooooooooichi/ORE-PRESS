@@ -1,0 +1,22 @@
+{
+  "name": "OrePress.Physics.Tests",
+  "rootNamespace": "OrePress.Tests",
+  "references": [
+    "OrePress.Physics",
+    "OrePress.Domain"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": false,
+  "defineConstraints": [
+    "UNITY_INCLUDE_TESTS"
+  ],
+  "versionDefines": [],
+  "noEngineReferences": false,
+  "optionalUnityReferences": [
+    "TestAssemblies"
+  ]
+}

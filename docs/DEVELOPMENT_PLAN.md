@@ -1,6 +1,6 @@
 # Development plan — ORE PRESS
 
-Date: 2026-12-18. Unity 6.7 LTS (6000.7.0f1) project initialized by the owner and synced to GitHub. First development preview added; Unity compile/build and test execution remain pending. See [factory preview](FACTORY_PREVIEW.md).
+Date: 2026-12-18. Unity 6.7 LTS (6000.7.0f1) project initialized by the owner and synced to GitHub. First development preview changed from timing-based automatic production to manual-feed 2D physics by owner direction; new Unity compile/build and PlayMode tests remain pending. See [factory preview](FACTORY_PREVIEW.md).
 
 ## Technology direction
 - Unity 6, C#, 2D portrait. Select and pin an exact installed Unity 6 patch and compatible packages when the actual editor can initialize the project. Commit generated project settings and Unity .meta files; never hand-fabricate editor version or generated metadata.
@@ -41,7 +41,7 @@ ORE-PRESS/
 |---|---|---|
 | 0 | Requirements and rules | Current product decisions documented; uncertain features visibly marked; 48-item catalog complete. |
 | 1 | Unity foundation | Actual editor opens; portrait test scene builds; version + package manifest pinned; EditMode tests run. |
-| 2 | Factory vertical slice | Tutorial grants one starter ore once; buy / merge / press-speed commands; ore/press/conveyor animation; earnings credited exactly once per completed production event; no offline earnings. |
+| 2 | Factory vertical slice | Tutorial grants one starter ore once; buy / merge / press-speed commands; one ore per manual feed; real 2D rolling/collisions and belt traction; automatically descending press; earnings exactly once per actual crush contact; no idle/offline earnings. |
 | 3 | Stage and persistence | Stage 1 target $15K; stage 2 $200K; approved progression and reset semantics; stage unlocks correct; saves survive reload, interruption and schema updates. |
 | 4 | Evolution | Tree prerequisites, PICKAXE spending, bonuses and persistence; all node values defined and tested. |
 | 5 | Gacha/equipment | 25 KEY/pull; 48 defined items; 9 MYTHIC; rarity probabilities and per-item odds tested; one slot/category; no pity; duplicate/level limits and ability combinations verified. |

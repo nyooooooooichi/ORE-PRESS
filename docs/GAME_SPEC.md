@@ -12,14 +12,17 @@ Baseline: 2026-12-18 (JST). Source: owner design conversation. This is a require
 - Development: Unity 6 + C#, Windows for initial development; iOS build/signing pipeline remains to be arranged.
 - Public GitHub repository by owner's explicit choice. No third-party assets may be copied.
 
-## 2. Core loop (confirmed)
-1. First-time tutorial gives one free starter ore. Ores are not generated for free continuously.
-2. A conveyor carries ore through a press; the press crushes it and awards CASH. Owned ore supports a repeated production loop rather than requiring manual purchasing for every press.
-3. Spend CASH to increase ore count, merge compatible ores into higher tiers, and upgrade production.
-4. Play through stage income targets, earn PICKAXE, unlock additional navigation/features, grow via evolution and equipment.
-5. Show visible merge animation. Keep interaction responsive while production runs.
+## 2. Core loop (confirmed; revised by owner after prototype)
+1. First-time tutorial gives one free starter ore. Claiming it feeds the first physical ore once.
+2. **Manual feed:** each press of the feed button immediately creates one physical ore at the entrance of the conveyor. No automatic spawning, timer-driven income, passive cycling of owned ore, or repeat-while-held behavior.
+3. Use Unity 2D physics for gravity, rolling, ore-to-ore collisions and contact-based conveyor traction. Ores travel from the infeed to the press.
+4. The press operates automatically when ore reaches the crushing area. CASH is awarded **only when the descending press physically contacts an ore beneath its head**, once per ore body. Remove the crushed physical instance; no payout on spawn, on a timer, on an upstroke, or for escaping the factory. Visual/sound feedback is synchronous with a successful physical crush.
+5. Spend CASH to grow and merge ore inventory and upgrade press speed; play through stage targets, earn PICKAXE, unlock evolution and equipment.
+6. Keep the existing original pixel-art direction and visible factory layout; prioritize satisfying instantaneous feed, rolling collisions and impact.
 
-Three CASH upgrade categories were established. Working mapping (baseline, to reconcile in implementation): add ore, merge/progress ore, costly press-speed upgrade. Exact costs, eligibility/merge rule, purchase UI mapping, starting income, conveyor/press timings, ore tier count, capacity and full animations are TBD. Do not assert that a merge action is a fourth upgrade. Earlier design includes a free upgrade offer via rewarded ad when CASH is insufficient; exact eligibility, frequency and UI are TBD.
+Provisional first physics prototype mapping: a feed tap emits one copy of the highest owned ore tier. Inventory remains reusable merge/upgrade data (not depleted by feeding); an in-flight ore retains the tier captured at spawn. Up to 20 live ores with a crowded-entrance safety limit; when full, show LINE FULL and allow feeding again when space opens. Exact long-term relationship between ore-count upgrade, tier selection, simultaneous capacity and progression is TBD, so do not treat this prototype mapping as settled balance. Crushing despawns the physical instance but does not delete the owned ore inventory.
+
+Three CASH upgrade categories were established. Working mapping: add ore to merge stock, merge compatible ore, costly press-speed upgrade. Exact costs, tier/capacity tuning, press/transport parameters and full merge animation remain provisional. Earlier design includes a free upgrade offer via rewarded ad when CASH is insufficient; exact eligibility, frequency and UI are TBD.
 
 ## 3. Stages and production economy
 - Confirmed: stage-based game; STAGE 1 target $15K cumulative earned income; STAGE 2 target $200K; initial scope STAGE 1–1K. Scope of the cumulative counter is noted below.
@@ -35,7 +38,7 @@ Three CASH upgrade categories were established. Working mapping (baseline, to re
 ## 4. Currencies (confirmed)
 | Currency | Uses | Supply |
 |---|---|---|
-| CASH | Ore and production improvements | Active production, applicable ad bonuses |
+| CASH | Ore and production improvements | Manual-feed physical press payouts, applicable ad bonuses |
 | PICKAXE | Evolution tree nodes | Stage clear |
 | KEY | Gacha (25 per single pull) | Gameplay and paid packs; non-paid acquisition rules TBD |
 
