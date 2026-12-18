@@ -1,0 +1,358 @@
+{
+  "schemaVersion": 1,
+  "status": "design baseline; effect implementation TBD",
+  "pullCostKey": 25,
+  "tenPullCostKey": 250,
+  "pity": false,
+  "maxLevel": 5,
+  "rarityWeights": {
+    "COMMON": 50,
+    "RARE": 30,
+    "EPIC": 15,
+    "LEGENDARY": 4,
+    "MYTHIC": 1
+  },
+  "categoryWeights": {
+    "ORE": 1,
+    "PRESS": 1,
+    "CONVEYOR": 1
+  },
+  "items": [
+    {
+      "id": "ore_copper_ore",
+      "category": "ORE",
+      "rarity": "COMMON",
+      "name": "Copper Ore",
+      "ability": "Income +3%"
+    },
+    {
+      "id": "ore_iron_ore",
+      "category": "ORE",
+      "rarity": "COMMON",
+      "name": "Iron Ore",
+      "ability": "Income +5%"
+    },
+    {
+      "id": "ore_silver_ore",
+      "category": "ORE",
+      "rarity": "COMMON",
+      "name": "Silver Ore",
+      "ability": "5% chance of +20% additional income"
+    },
+    {
+      "id": "ore_gold_ore",
+      "category": "ORE",
+      "rarity": "COMMON",
+      "name": "Gold Ore",
+      "ability": "Bonus income every 10 presses"
+    },
+    {
+      "id": "ore_ruby_ore",
+      "category": "ORE",
+      "rarity": "RARE",
+      "name": "Ruby Ore",
+      "ability": "Income +10%"
+    },
+    {
+      "id": "ore_sapphire_ore",
+      "category": "ORE",
+      "rarity": "RARE",
+      "name": "Sapphire Ore",
+      "ability": "Critical income chance +5 percentage points"
+    },
+    {
+      "id": "ore_emerald_ore",
+      "category": "ORE",
+      "rarity": "RARE",
+      "name": "Emerald Ore",
+      "ability": "Consecutive presses increase income up to +15%"
+    },
+    {
+      "id": "ore_topaz_ore",
+      "category": "ORE",
+      "rarity": "RARE",
+      "name": "Topaz Ore",
+      "ability": "10% chance of double income"
+    },
+    {
+      "id": "ore_diamond_ore",
+      "category": "ORE",
+      "rarity": "EPIC",
+      "name": "Diamond Ore",
+      "ability": "Income +20%"
+    },
+    {
+      "id": "ore_amethyst_ore",
+      "category": "ORE",
+      "rarity": "EPIC",
+      "name": "Amethyst Ore",
+      "ability": "Critical income pays 3x"
+    },
+    {
+      "id": "ore_obsidian_ore",
+      "category": "ORE",
+      "rarity": "EPIC",
+      "name": "Obsidian Ore",
+      "ability": "Large bonus every 20 presses"
+    },
+    {
+      "id": "ore_celestial_ore",
+      "category": "ORE",
+      "rarity": "LEGENDARY",
+      "name": "Celestial Ore",
+      "ability": "Income +35%; bonus chance +10 percentage points"
+    },
+    {
+      "id": "ore_phantom_ore",
+      "category": "ORE",
+      "rarity": "LEGENDARY",
+      "name": "Phantom Ore",
+      "ability": "5% chance to triple the next 5 press incomes"
+    },
+    {
+      "id": "ore_eternal_ore",
+      "category": "ORE",
+      "rarity": "MYTHIC",
+      "name": "Eternal Ore",
+      "ability": "Income +50%"
+    },
+    {
+      "id": "ore_cosmic_ore",
+      "category": "ORE",
+      "rarity": "MYTHIC",
+      "name": "Cosmic Ore",
+      "ability": "10x income every 10 presses"
+    },
+    {
+      "id": "ore_void_ore",
+      "category": "ORE",
+      "rarity": "MYTHIC",
+      "name": "Void Ore",
+      "ability": "20% chance of +100% additional income"
+    },
+    {
+      "id": "press_basic_press",
+      "category": "PRESS",
+      "rarity": "COMMON",
+      "name": "Basic Press",
+      "ability": "Press speed +3%"
+    },
+    {
+      "id": "press_steel_press",
+      "category": "PRESS",
+      "rarity": "COMMON",
+      "name": "Steel Press",
+      "ability": "Press speed +5%"
+    },
+    {
+      "id": "press_heavy_press",
+      "category": "PRESS",
+      "rarity": "COMMON",
+      "name": "Heavy Press",
+      "ability": "Bonus income every 5 presses"
+    },
+    {
+      "id": "press_mini_press",
+      "category": "PRESS",
+      "rarity": "COMMON",
+      "name": "Mini Press",
+      "ability": "Temporary press-speed increase every 10 presses"
+    },
+    {
+      "id": "press_turbo_press",
+      "category": "PRESS",
+      "rarity": "RARE",
+      "name": "Turbo Press",
+      "ability": "Press speed +10%"
+    },
+    {
+      "id": "press_power_press",
+      "category": "PRESS",
+      "rarity": "RARE",
+      "name": "Power Press",
+      "ability": "Income per press +8%"
+    },
+    {
+      "id": "press_double_press",
+      "category": "PRESS",
+      "rarity": "RARE",
+      "name": "Double Press",
+      "ability": "10% chance of extra press"
+    },
+    {
+      "id": "press_rapid_press",
+      "category": "PRESS",
+      "rarity": "RARE",
+      "name": "Rapid Press",
+      "ability": "Press speed +30% for 17 presses"
+    },
+    {
+      "id": "press_quantum_press",
+      "category": "PRESS",
+      "rarity": "EPIC",
+      "name": "Quantum Press",
+      "ability": "Press speed +20%"
+    },
+    {
+      "id": "press_golden_press",
+      "category": "PRESS",
+      "rarity": "EPIC",
+      "name": "Golden Press",
+      "ability": "Income +50% for 17 presses"
+    },
+    {
+      "id": "press_overload_press",
+      "category": "PRESS",
+      "rarity": "EPIC",
+      "name": "Overload Press",
+      "ability": "After 15 consecutive presses, next 5 at double speed"
+    },
+    {
+      "id": "press_inferno_press",
+      "category": "PRESS",
+      "rarity": "LEGENDARY",
+      "name": "Inferno Press",
+      "ability": "Press speed +35%; income +15%"
+    },
+    {
+      "id": "press_titan_press",
+      "category": "PRESS",
+      "rarity": "LEGENDARY",
+      "name": "Titan Press",
+      "ability": "Income doubles for 20 presses"
+    },
+    {
+      "id": "press_god_press",
+      "category": "PRESS",
+      "rarity": "MYTHIC",
+      "name": "God Press",
+      "ability": "Press speed +50%"
+    },
+    {
+      "id": "press_infinity_press",
+      "category": "PRESS",
+      "rarity": "MYTHIC",
+      "name": "Infinity Press",
+      "ability": "Double press speed and income for 17 presses"
+    },
+    {
+      "id": "press_singularity_press",
+      "category": "PRESS",
+      "rarity": "MYTHIC",
+      "name": "Singularity Press",
+      "ability": "After 50 presses, next income 20x"
+    },
+    {
+      "id": "conveyor_basic_belt",
+      "category": "CONVEYOR",
+      "rarity": "COMMON",
+      "name": "Basic Belt",
+      "ability": "Conveyor speed +3%"
+    },
+    {
+      "id": "conveyor_steel_belt",
+      "category": "CONVEYOR",
+      "rarity": "COMMON",
+      "name": "Steel Belt",
+      "ability": "Conveyor speed +5%"
+    },
+    {
+      "id": "conveyor_lucky_belt",
+      "category": "CONVEYOR",
+      "rarity": "COMMON",
+      "name": "Lucky Belt",
+      "ability": "5% chance of bonus income"
+    },
+    {
+      "id": "conveyor_energy_belt",
+      "category": "CONVEYOR",
+      "rarity": "COMMON",
+      "name": "Energy Belt",
+      "ability": "Every 10 presses, +5% income for next 5 presses"
+    },
+    {
+      "id": "conveyor_turbo_belt",
+      "category": "CONVEYOR",
+      "rarity": "RARE",
+      "name": "Turbo Belt",
+      "ability": "Conveyor speed +10%"
+    },
+    {
+      "id": "conveyor_magnetic_belt",
+      "category": "CONVEYOR",
+      "rarity": "RARE",
+      "name": "Magnetic Belt",
+      "ability": "Income +8%"
+    },
+    {
+      "id": "conveyor_golden_belt",
+      "category": "CONVEYOR",
+      "rarity": "RARE",
+      "name": "Golden Belt",
+      "ability": "Bonus income every 10 presses"
+    },
+    {
+      "id": "conveyor_speed_belt",
+      "category": "CONVEYOR",
+      "rarity": "RARE",
+      "name": "Speed Belt",
+      "ability": "Conveyor speed +25% for 20 presses"
+    },
+    {
+      "id": "conveyor_hyper_belt",
+      "category": "CONVEYOR",
+      "rarity": "EPIC",
+      "name": "Hyper Belt",
+      "ability": "Conveyor speed +20%"
+    },
+    {
+      "id": "conveyor_fortune_belt",
+      "category": "CONVEYOR",
+      "rarity": "EPIC",
+      "name": "Fortune Belt",
+      "ability": "10% chance of double income"
+    },
+    {
+      "id": "conveyor_accelerator_belt",
+      "category": "CONVEYOR",
+      "rarity": "EPIC",
+      "name": "Accelerator Belt",
+      "ability": "Press speed +20% for 30 seconds"
+    },
+    {
+      "id": "conveyor_lightning_belt",
+      "category": "CONVEYOR",
+      "rarity": "LEGENDARY",
+      "name": "Lightning Belt",
+      "ability": "Conveyor speed +35%; press speed +10%"
+    },
+    {
+      "id": "conveyor_royal_belt",
+      "category": "CONVEYOR",
+      "rarity": "LEGENDARY",
+      "name": "Royal Belt",
+      "ability": "Income +25%; conveyor speed +15%"
+    },
+    {
+      "id": "conveyor_phantom_belt",
+      "category": "CONVEYOR",
+      "rarity": "MYTHIC",
+      "name": "Phantom Belt",
+      "ability": "Conveyor speed +50%"
+    },
+    {
+      "id": "conveyor_dimension_belt",
+      "category": "CONVEYOR",
+      "rarity": "MYTHIC",
+      "name": "Dimension Belt",
+      "ability": "Double income and press speed for 30 seconds"
+    },
+    {
+      "id": "conveyor_galaxy_belt",
+      "category": "CONVEYOR",
+      "rarity": "MYTHIC",
+      "name": "Galaxy Belt",
+      "ability": "5% chance of 5x income for 10 presses"
+    }
+  ]
+}
