@@ -76,13 +76,18 @@ namespace OrePress.Domain
     public sealed class FactoryModel
     {
         public FactoryState State { get; }
-        public double CycleProgress { get; private set; }
         public FactoryModel(FactoryState state = null)
         {
             State = state != null && state.IsValid() ? state : new FactoryState();
         }
         public int OreCount { get { int count = 0; foreach (int n in State.ores) count += n; return count; } }
-        public long PressValue { get { long value = 0; for (int i=0;i<State.ores.Length;i++) value += State.ores[i] * FactoryBalance.OreValue(i); return value; } }
+        // The current preview feeds one ore of the highest unlocked tier per button press.
+        // Acquired ore inventory is reusable upgrade/merge data, not a stock of live bodies.
+        public int NextOreTier
+        {
+            get { for (int i=State.ores.Length-1;i>=0;i--) if(State.ores[i]>0) return i; return -1; }
+        }
+        public long NextOreValue => NextOreTier >= 0 ? FactoryBalance.OreValue(NextOreTier) : 0;
         public long BuyPrice => FactoryBalance.BuyCost(State.bought);
         public long SpeedPrice => FactoryBalance.SpeedCost(State.speed);
         public int MergeTier
@@ -120,28 +125,21 @@ namespace OrePress.Domain
             State.cash -= SpeedPrice; State.speed++;
             return true;
         }
-        // Only explicit active-play time is accepted. No clock or closed-app time is involved.
-        // One payout event credits all owned ores, once per completed press cycle.
-        public long Advance(double activeSeconds)
+        // The physics adapter calls this once for each uniquely crushed ore body.
+        // No timer, idle production or feed button can credit income.
+        public long CreditCrush(int spawnedTier)
         {
-            if (!State.started || double.IsNaN(activeSeconds) || double.IsInfinity(activeSeconds) || activeSeconds <= 0) return 0;
-            activeSeconds = Math.Min(0.25, activeSeconds);
-            CycleProgress += activeSeconds / FactoryBalance.CycleSeconds(State.speed);
-            long earned = 0;
-            while (CycleProgress >= 1)
+            if (!State.started || spawnedTier < 0 || spawnedTier >= FactoryBalance.MaxTier) return 0;
+            long value=FactoryBalance.OreValue(spawnedTier);
+            long before=State.cash;
+            State.cash=FactoryBalance.SafeAdd(State.cash,value);
+            State.stageIncome=FactoryBalance.SafeAdd(State.stageIncome,value);
+            if(!State.stageOneCleared && State.stageIncome >= FactoryBalance.Target(1))
             {
-                CycleProgress -= 1;
-                long before = State.cash;
-                State.cash = FactoryBalance.SafeAdd(State.cash, PressValue);
-                State.stageIncome = FactoryBalance.SafeAdd(State.stageIncome, PressValue);
-                earned += State.cash - before;
-                if (!State.stageOneCleared && State.stageIncome >= FactoryBalance.Target(1))
-                {
-                    State.stageOneCleared = true;
-                    State.pickaxe += FactoryBalance.StageOnePickaxeReward;
-                }
+                State.stageOneCleared=true;
+                State.pickaxe+=FactoryBalance.StageOnePickaxeReward;
             }
-            return earned;
+            return State.cash-before;
         }
     }
 }

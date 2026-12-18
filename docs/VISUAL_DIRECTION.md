@@ -16,7 +16,7 @@ References were used for general visual principles only. No source game screensh
 - Dark navy steel, amber industrial paint, turquoise status lights and distinct ore colors.
 - Custom 512×512 pixel atlas: workshop background, press frame, ram, hopper, conveyor, ten ore sprites, six interface icons.
 - Hand-authored pixel geometry generated with `Tools/generate_preview_atlas.py`, from scratch, without external art. The compiled PNG bytes live in Unity Resources and load through point sampling without import compression.
-- Keep the production scene as the main visual focus. Press/ore motion, spark particles and conveyor movement use the existing production simulation; artwork is not the payout source.
+- Keep the production scene as the main visual focus. The subsequent manual-feed v0.3 retains this atlas and uses real 2D bodies for ore motion and a kinematic press; impact sparks and audio follow collider contact, not a timer.
 - No changes to purchase, merge, stage or save balance in this visual pass.
 
 ## Responsive layout
@@ -28,7 +28,7 @@ References were used for general visual principles only. No source game screensh
 
 ## Design-only previews
 
-These are independently rendered **layout mockups**, not screenshots of a running Unity build. Sample numbers illustrate the arrangement.
+These are independently rendered **v0.2 layout mockups**, not screenshots of a running Unity build. Sample numbers illustrate the arrangement; the v0.3 manual feed button and physical infeed are not shown.
 
 ![Portrait layout mockup](visual_preview_portrait.png)
 ![Wide layout mockup](visual_preview_wide.png)
