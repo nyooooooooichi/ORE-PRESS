@@ -26,6 +26,19 @@ namespace OrePress.Tests
             Assert.That(model.AddOre(_=>true),Is.EqualTo(AddOreResult.FreeGranted));
         }
 
+        [Test] public void PaidAddRollsBackIfSaveFails()
+        {
+            var state=new FactoryState{started=true,cash=100};state.ores[0]=1;
+            var model=new FactoryModel(state);
+            Assert.That(model.AddOre(_=>false),Is.EqualTo(AddOreResult.Rejected));
+            Assert.That(model.OreCount,Is.EqualTo(1));
+            Assert.That(state.cash,Is.EqualTo(100));
+            Assert.That(state.bought,Is.Zero);
+            Assert.That(model.AddOre(_=>true),Is.EqualTo(AddOreResult.Purchased));
+            Assert.That(model.OreCount,Is.EqualTo(2));
+            Assert.That(state.cash,Is.EqualTo(65));
+        }
+
         [Test] public void OnlyExplicitCrushCreditsSingleOre()
         {
             var model = new FactoryModel();
@@ -54,13 +67,15 @@ namespace OrePress.Tests
             Assert.That(model.State.stageIncome, Is.EqualTo(150));
         }
 
-        [Test] public void InFlightOreKeepsItsSpawnedTierAfterMerge()
+        [Test] public void MergeDoesNotChangeTheValueOfOtherOreTiers()
         {
-            var state=new FactoryState{started=true,cash=100};state.ores[0]=2;
-            var model=new FactoryModel(state);int spawned=model.NextOreTier;
+            var state=new FactoryState{started=true,cash=100};state.ores[0]=3;
+            var model=new FactoryModel(state);
             Assert.That(model.Merge(),Is.True);
-            Assert.That(model.NextOreTier,Is.EqualTo(1));
-            Assert.That(model.CreditCrush(spawned),Is.EqualTo(10));
+            Assert.That(model.State.ores[0],Is.EqualTo(1));
+            Assert.That(model.State.ores[1],Is.EqualTo(1));
+            Assert.That(model.CreditCrush(0),Is.EqualTo(10));
+            Assert.That(model.CreditCrush(1),Is.EqualTo(30));
         }
 
         [Test] public void UpgradeSpeedsUpCycle()

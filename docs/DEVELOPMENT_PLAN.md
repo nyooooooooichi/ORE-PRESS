@@ -1,6 +1,6 @@
 # Development plan — ORE PRESS
 
-Date: 2026-12-18. Unity 6.7 LTS (6000.7.0f1) project initialized by the owner and synced to GitHub. First development preview changed from timing-based automatic production to manual-feed 2D physics by owner direction; v0.4 adds a short separated infeed, swept press with intact ore retention, and saved first ADD ORE claim; Unity compile/build and PlayMode checks remain pending. See [factory preview](FACTORY_PREVIEW.md).
+Date: 2026-12-18. Unity 6.7 LTS (6000.7.0f1) project initialized by the owner and synced to GitHub. v0.5 replaces the earlier manual-copy/collection loop with one persistent physical ore per owned entry, repeated contact-based press earnings and guarded short infeed. Unity compile/build and PlayMode checks remain pending. See [factory preview](FACTORY_PREVIEW.md).
 
 ## Technology direction
 - Unity 6, C#, 2D portrait. Select and pin an exact installed Unity 6 patch and compatible packages when the actual editor can initialize the project. Commit generated project settings and Unity .meta files; never hand-fabricate editor version or generated metadata.
@@ -41,7 +41,7 @@ ORE-PRESS/
 |---|---|---|
 | 0 | Requirements and rules | Current product decisions documented; uncertain features visibly marked; 48-item catalog complete. |
 | 1 | Unity foundation | Actual editor opens; portrait test scene builds; version + package manifest pinned; EditMode tests run. |
-| 2 | Factory vertical slice | ADD ORE · FREE grants starter once and saves before feed; buy / merge / press-speed commands; one ore per manual feed; real 2D rolling/collisions and belt traction; automatically descending press; earnings exactly once at actual squash contact, with intact ore retained and no piston penetration; no idle/offline earnings. |
+| 2 | Factory vertical slice | ADD ORE · FREE grants starter once and saves before feed; buy / merge / press-speed commands; one physical body per owned ore; real 2D rolling/collisions and belt traction; automatic repeated press contacts, at most one payout per ore per stroke; no press-triggered deletion, collection, or piston penetration; no payout without contact or offline. |
 | 3 | Stage and persistence | Stage 1 target $15K; stage 2 $200K; approved progression and reset semantics; stage unlocks correct; saves survive reload, interruption and schema updates. |
 | 4 | Evolution | Tree prerequisites, PICKAXE spending, bonuses and persistence; all node values defined and tested. |
 | 5 | Gacha/equipment | 25 KEY/pull; 48 defined items; 9 MYTHIC; rarity probabilities and per-item odds tested; one slot/category; no pity; duplicate/level limits and ability combinations verified. |

@@ -83,8 +83,8 @@ namespace OrePress.Domain
             State = state != null && state.IsValid() ? state : new FactoryState();
         }
         public int OreCount { get { int count = 0; foreach (int n in State.ores) count += n; return count; } }
-        // The current preview feeds one ore of the highest unlocked tier per button press.
-        // Acquired ore inventory is reusable upgrade/merge data, not a stock of live bodies.
+        // Each inventory entry corresponds to one permanent physical ore. The highest
+        // tier is used for display only, never to manufacture unlimited bodies.
         public int NextOreTier
         {
             get { for (int i=State.ores.Length-1;i>=0;i--) if(State.ores[i]>0) return i; return -1; }
@@ -100,29 +100,39 @@ namespace OrePress.Domain
         public bool CanBuy => !State.started || (OreCount < FactoryBalance.MaxOre && State.bought < 100000 && State.cash >= BuyPrice);
         public bool CanMerge => State.started && MergeTier >= 0 && State.cash >= MergePrice;
         public bool CanSpeed => State.started && State.speed < FactoryBalance.MaxSpeed && State.cash >= SpeedPrice;
-        // The first ADD ORE is a persisted, one-time transaction. Write the entitlement
-        // before a free physical ore can be spawned; roll back if persistence fails.
-        public AddOreResult AddOre(Func<FactoryState,bool> persistStarter)
+        // Both free and paid ADD ORE commit inventory/cash before the body is created.
+        // The free entitlement is durable; failed writes roll back the transaction.
+        public AddOreResult AddOre(Func<FactoryState,bool> persist)
         {
             if(!CanBuy)return AddOreResult.Rejected;
             if(!State.started)
             {
                 State.started=true;State.ores[0]=1;
                 bool saved=false;
-                try{saved=persistStarter!=null&&persistStarter(State);}catch{saved=false;}
+                try{saved=persist!=null&&persist(State);}catch{saved=false;}
                 if(!saved){State.started=false;State.ores[0]=0;return AddOreResult.Rejected;}
                 return AddOreResult.FreeGranted;
             }
-            State.cash-=BuyPrice;State.bought++;State.ores[0]++;
+            long price=BuyPrice;
+            State.cash-=price;State.bought++;State.ores[0]++;
+            bool paidSaved=false;
+            try{paidSaved=persist!=null&&persist(State);}catch{paidSaved=false;}
+            if(!paidSaved){State.cash+=price;State.bought--;State.ores[0]--;return AddOreResult.Rejected;}
             return AddOreResult.Purchased;
         }
-        public bool Buy()=>State.started&&AddOre(null)==AddOreResult.Purchased;
-        public bool Merge()
+        public bool Buy()=>State.started&&AddOre(_=>true)==AddOreResult.Purchased;
+        public bool Merge(Func<FactoryState,bool> persist=null)
         {
             if (!CanMerge) return false;
             int tier = MergeTier;
-            State.cash -= FactoryBalance.MergeCost(tier);
+            long price=FactoryBalance.MergeCost(tier);
+            State.cash -= price;
             State.ores[tier] -= 2; State.ores[tier + 1]++;
+            if(persist!=null)
+            {
+                bool saved=false;try{saved=persist(State);}catch{saved=false;}
+                if(!saved){State.cash+=price;State.ores[tier]+=2;State.ores[tier+1]--;return false;}
+            }
             return true;
         }
         public bool UpgradeSpeed()
@@ -131,8 +141,8 @@ namespace OrePress.Domain
             State.cash -= SpeedPrice; State.speed++;
             return true;
         }
-        // The physics adapter calls this once for each uniquely crushed ore body.
-        // No timer, idle production or feed button can credit income.
+        // The physics adapter calls this once per actual ore/press-stroke contact.
+        // The same permanent ore can earn again on a later stroke; no timer payout.
         public long CreditCrush(int spawnedTier)
         {
             if (!State.started || spawnedTier < 0 || spawnedTier >= FactoryBalance.MaxTier) return 0;
