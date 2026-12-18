@@ -246,11 +246,13 @@ namespace OrePress.Tests
         {
             Assert.That(FactoryPhysics.BraceSeconds(.32f),Is.InRange(.025f,.047f));
             Assert.That(FactoryPhysics.BraceSeconds(1.25f),Is.InRange(.025f,.047f));
-            Assert.That(OreBody.CompressionAt(0),Is.EqualTo(.58f).Within(.001f));
-            Assert.That(OreBody.CompressionAt(.03f),Is.EqualTo(.58f).Within(.001f));
-            Assert.That(OreBody.CompressionAt(.09f),Is.InRange(.58f,1f));
-            Assert.That(OreBody.CompressionAt(.16f),Is.EqualTo(1f).Within(.001f));
-            Assert.That(PressFeedback.CoinAmplitude,Is.LessThan(.31f*.15f));
+            Assert.That(OreBody.CompressionAt(0),Is.EqualTo(OreBody.MinimumCompression).Within(.001f));
+            Assert.That(OreBody.CompressionAt(.03f),Is.EqualTo(OreBody.MinimumCompression).Within(.001f));
+            Assert.That(OreBody.CompressionAt(.09f),Is.InRange(OreBody.MinimumCompression,1f));
+            Assert.That(OreBody.CompressionAt(.18f),Is.EqualTo(1f).Within(.001f));
+            Assert.That(PressFeedback.StrikeDuration,Is.LessThan(.15f));
+            Assert.That(PressFeedback.PressAmplitude,Is.LessThan(.64f));
+            Assert.That(PressFeedback.CoinAmplitude,Is.LessThan(.035f));
             Assert.That(PressFeedback.CoinAmplitude,Is.LessThan(PressFeedback.PressAmplitude*.06f));
             var samples=PressFeedback.BuildSamples(true);
             Assert.That(samples.Length/(float)PressFeedback.SampleRate,Is.LessThan(.32f));
@@ -265,11 +267,95 @@ namespace OrePress.Tests
             Assert.That(Vector2.Distance(FactoryPhysics.FeedStart,FactoryPhysics.FeedEnd),Is.LessThan(32));
             Assert.That(FactoryPhysics.PressLeft-FactoryPhysics.FeedEnd.x,Is.GreaterThanOrEqualTo(30));
             Assert.That(FactoryPhysics.GuideEnd,Is.EqualTo(FactoryPhysics.ReceiverStart));
-            for(int i=1;i<FactoryPhysics.Capacity;i++)
-                Assert.That(FactoryPhysics.TargetX(i,FactoryPhysics.Capacity)-FactoryPhysics.TargetX(i-1,FactoryPhysics.Capacity),Is.GreaterThan(FactoryPhysics.OreDiameter));
+            Assert.That(FactoryPhysics.BedRowCapacity,Is.LessThan(FactoryPhysics.Capacity));
+            for(int count=1;count<=FactoryPhysics.Capacity;count++)
+                for(int i=0;i<count;i++)
+                {
+                    var pos=FactoryPhysics.RestorePosition(i,count);
+                    Assert.That(pos.x-FactoryPhysics.Radius,Is.GreaterThanOrEqualTo(FactoryPhysics.ReceiverStart.x));
+                    Assert.That(pos.x+FactoryPhysics.Radius,Is.LessThanOrEqualTo(FactoryPhysics.ReceiverEnd.x));
+                    Assert.That(pos.y+FactoryPhysics.Radius,Is.LessThanOrEqualTo(FactoryPhysics.FloorY));
+                    for(int j=0;j<i;j++)
+                        Assert.That(Vector2.Distance(pos,FactoryPhysics.RestorePosition(j,count)),Is.GreaterThan(FactoryPhysics.OreDiameter));
+                }
+            Assert.That(FactoryPhysics.RestorePosition(FactoryPhysics.Capacity-1,FactoryPhysics.Capacity).y,
+                Is.LessThan(FactoryPhysics.RestorePosition(0,FactoryPhysics.Capacity).y));
             var p=new Vector2(FactoryPhysics.PressLeft-FactoryPhysics.Radius*.5f,140);
             Assert.That(FactoryPhysics.ContactY(p),Is.EqualTo(140-Mathf.Sqrt(FactoryPhysics.Radius*FactoryPhysics.Radius*.75f)).Within(.001f));
             Assert.That(FactoryPhysics.ContactY(new Vector2(FactoryPhysics.PressCenterX,140)),Is.EqualTo(140-FactoryPhysics.Radius));
         }
+        [UnityTest] public IEnumerator MutedSingleOreTraversesBeltAndShowsGroundedCrush()
+        {
+            var model=new FactoryModel();model.AddOre(_=>true);model.State.sound=false;
+            var line=new FactoryPhysics();
+            var audioGo=new GameObject("Muted ore test audio",typeof(AudioSource));
+            var feedback=new PressFeedback(audioGo.GetComponent<AudioSource>());
+            try
+            {
+                Assert.That(line.TryAddOre(0),Is.True);
+                var ore=line.Active[0];
+                int hits=0;
+                line.Crushed+=batch=>{
+                    hits++;
+                    Assert.That(batch.Hits.Count,Is.EqualTo(1));
+                    Assert.That(ore.Arrived,Is.True);
+                    var pose=PressVisuals.Pose(ore.PositionPixels,ore.Compression);
+                    Assert.That(pose.Height,Is.EqualTo(.43f).Within(.001f));
+                    Assert.That(pose.Width,Is.GreaterThan(1.20f));
+                    Assert.That(pose.Bottom,Is.EqualTo(FactoryPhysics.FloorY).Within(1.5f));
+                    float face=PressVisuals.HeadY(line.RamY,new[]{pose})+FactoryPhysics.PressHeight*.5f;
+                    Assert.That(PressVisuals.SurfaceY(pose)-face,Is.InRange(-.001f,1.5f));
+                    Assert.That(feedback.Apply(batch,model),Is.True);
+                    Assert.That(feedback.StrikePlays,Is.Zero);
+                };
+                for(int step=0;step<720&&hits==0;step++)
+                {line.Advance(FactoryPhysics.FixedStep,1.25f);if(step%30==0)yield return null;}
+                Assert.That(hits,Is.EqualTo(1));
+                Assert.That(model.State.cash,Is.EqualTo(10));
+                for(int step=0;step<120&&ore.Compression<.999f;step++)
+                {line.Advance(FactoryPhysics.FixedStep,1.25f);if(step%30==0)yield return null;}
+                Assert.That(ore.Compression,Is.EqualTo(1).Within(.001f));
+                Assert.That(line.Active.Count,Is.EqualTo(1));
+                Assert.That(line.Active[0],Is.SameAs(ore));
+                Assert.That(hits,Is.EqualTo(1));
+            }
+            finally{feedback.Dispose();UnityEngine.Object.Destroy(audioGo);line.Dispose();}
+            yield return null;
+        }
+
+        [Test] public void VisualSquashKeepsFloorAndStackTogetherAndHeadClear()
+        {
+            float r=FactoryPhysics.Radius,floor=FactoryPhysics.FloorY;
+            var ground=new Vector2(150,floor-r);
+            var upper=new Vector2(150,floor-r-FactoryPhysics.OreDiameter);
+            var low=PressVisuals.Pose(ground,OreBody.MinimumCompression);
+            var top=PressVisuals.Pose(upper,OreBody.MinimumCompression);
+            Assert.That(low.Bottom,Is.EqualTo(floor).Within(.001f));
+            Assert.That(top.Bottom,Is.EqualTo(low.Center.y-r*low.Height).Within(.001f));
+            Assert.That(low.Width,Is.GreaterThan(1.25f));
+            float ram=FactoryPhysics.ContactY(upper)-FactoryPhysics.PressHeight*.5f-FactoryPhysics.Skin;
+            float face=PressVisuals.HeadY(ram,new[]{low,top})+FactoryPhysics.PressHeight*.5f;
+            Assert.That(face,Is.GreaterThan(ram+FactoryPhysics.PressHeight*.5f+3f));
+            Assert.That(PressVisuals.SurfaceY(top)-face,Is.InRange(0,.5f));
+            var nearby=PressVisuals.Pose(new Vector2(220,floor-3*r),1);
+            face=PressVisuals.HeadY(ram,new[]{low,top,nearby})+FactoryPhysics.PressHeight*.5f;
+            Assert.That(face,Is.LessThanOrEqualTo(PressVisuals.SurfaceY(nearby)));
+            Assert.That(PressVisuals.Pose(ground,1).Center,Is.EqualTo(ground));
+        }
+
+        [TestCase(540,840)][TestCase(540,960)][TestCase(540,1170)][TestCase(960,620)]
+        public void CompactLayoutReservesLargeFactoryAndLargeAddTarget(float w,float h)
+        {
+            var layout=new CompactFactoryLayout(w,h);
+            Assert.That(layout.FactoryY,Is.GreaterThanOrEqualTo(CompactFactoryLayout.HeaderHeight));
+            Assert.That(layout.FactoryHeight,Is.GreaterThan(h*.60f));
+            Assert.That(layout.FactoryY+layout.FactoryHeight,Is.LessThan(layout.AddY));
+            Assert.That(layout.AddY+CompactFactoryLayout.AddHeight,Is.LessThan(layout.UpgradeY));
+            Assert.That(layout.UpgradeY+CompactFactoryLayout.UpgradeHeight,Is.LessThan(layout.NavY));
+            Assert.That(layout.NavY+CompactFactoryLayout.NavHeight,Is.LessThan(h));
+            Assert.That(CompactFactoryLayout.AddHeight,Is.GreaterThan(CompactFactoryLayout.UpgradeHeight));
+            Assert.That(layout.UpgradeWidth*2+CompactFactoryLayout.Gap,Is.EqualTo(layout.FactoryWidth).Within(.001f));
+        }
+
     }
 }

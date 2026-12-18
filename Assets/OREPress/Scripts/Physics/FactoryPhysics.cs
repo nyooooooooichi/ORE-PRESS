@@ -13,7 +13,7 @@ namespace OrePress.Physics
         public const int Capacity = 20;
         public const float PixelsToWorld = .05f;
         public const float RoomWidth = 300f;
-        public const float OreDiameter = 11.2f;
+        public const float OreDiameter = 13.6f;
         public const float Radius = OreDiameter * .5f;
         public const float PressLeft = 64f, PressRight = 295f;
         public const float PressCenterX = (PressLeft + PressRight) * .5f;
@@ -25,6 +25,8 @@ namespace OrePress.Physics
         public const float Skin = .12f;
         public const float ContactTolerance = .22f;
         public const float BraceGap = 3.6f;
+        public const float RestoreSpacing = OreDiameter + .65f;
+        public static int BedRowCapacity => Mathf.FloorToInt((ReceiverEnd.x-ReceiverStart.x-4f)/RestoreSpacing);
         public static float BraceSeconds(float cycle) => Mathf.Clamp(cycle*.045f,.025f,.047f);
         public static float ImpactSeconds(float cycle) => Mathf.Clamp(cycle*.054f,.042f,.064f);
         public static float ApproachSeconds(float cycle) => Mathf.Max(.075f,cycle*.30f);
@@ -39,11 +41,13 @@ namespace OrePress.Physics
         public static readonly Vector2 RightWallStart = new Vector2(298,43), RightWallEnd = new Vector2(298,172);
         public static readonly Vector2 ShieldStart = new Vector2(62,29), ShieldEnd = new Vector2(62,116);
         public static readonly Vector2 GuardStart = new Vector2(3,29), GuardEnd = new Vector2(61,29);
+        // Larger circles are kept clear of the inlet guard, belt and vertical shield.
+        // Three columns have room for the full physical diameter, even during rapid buys.
         static readonly Vector2[] Entry = {
-            new Vector2(14,85),new Vector2(28,85),new Vector2(42,88),new Vector2(54,91),
-            new Vector2(14,71),new Vector2(28,71),new Vector2(42,74),new Vector2(54,77),
-            new Vector2(14,57),new Vector2(28,57),new Vector2(42,60),new Vector2(54,63),
-            new Vector2(14,43),new Vector2(28,43),new Vector2(42,46),new Vector2(54,49)
+            new Vector2(13,87),new Vector2(29,87),new Vector2(45,87),
+            new Vector2(13,72),new Vector2(29,72),new Vector2(45,72),
+            new Vector2(13,57),new Vector2(29,57),new Vector2(45,57),
+            new Vector2(13,42),new Vector2(29,42),new Vector2(45,42)
         };
         public struct CrushEvent
         {
@@ -165,7 +169,12 @@ namespace OrePress.Physics
             int index=0;
             for(int tier=0;tier<inventory.Length;tier++)
                 for(int i=0;i<inventory[tier];i++)
-                    CreateOre(tier,new Vector2(TargetX(index++,total),FloorY-Radius-.12f),false);
+                {
+                    var ore=CreateOre(tier,RestorePosition(index++,total),false);
+                    // Restoring ownership is not a new conveyor feed. Let the physical
+                    // layers settle under gravity rather than pushing every ore right.
+                    ore.Body.linearVelocity=Vector2.zero;ore.Body.angularVelocity=0;
+                }
         }
         public bool CanMergeTier(int tier)
         {
@@ -182,7 +191,7 @@ namespace OrePress.Physics
             // Merge is the sole gameplay action that reduces body count; the other body
             // becomes the higher tier at its existing physical position.
             if(second.Arrived&&!first.Arrived){var temp=first;first=second;second=temp;}
-            first.Tier++;first.ImpactAge=0;
+            first.Tier++;
             struck.Remove(second);chamber.Remove(second);bodies.Remove(second);
             second.Shape.enabled=false;second.Body.simulated=false;UnityEngine.Object.Destroy(second.gameObject);
             return true;
@@ -193,6 +202,26 @@ namespace OrePress.Physics
             if(disposed||seconds<=0||float.IsNaN(seconds)||float.IsInfinity(seconds))return;
             accumulator+=Mathf.Min(.1f,seconds);cycle=Mathf.Max(.32f,cycle);
             int steps=0;while(accumulator>=FixedStep&&steps++<16){accumulator-=FixedStep;Step(cycle);}
+        }
+        // A press visual holds flat exactly while the head is in its impact phase;
+        // recovery begins only when the physical head starts retracting.
+        internal float CompressionFor(OreBody ore)
+        {
+            if(ore.LastStroke!=strokeId||ore.Hits==0)return 1f;
+            if(stroke==Stroke.Impact)return OreBody.MinimumCompression;
+            if(stroke==Stroke.Up)return OreBody.CompressionAt(OreBody.CompressionHold+phaseTime);
+            return 1f;
+        }
+        // A wider ore cannot fit all 20 in one line. Restore a non-overlapping
+        // staggered second row, then let the live solver settle and distribute it.
+        public static Vector2 RestorePosition(int index,int count)
+        {
+            int lower=Mathf.Min(count,BedRowCapacity),upper=count-lower;
+            float y=FloorY-Radius-.12f;
+            if(index<lower)return new Vector2(TargetX(index,lower),y);
+            int slot=Mathf.Clamp(Mathf.FloorToInt((index-lower+.5f)*(lower-1)/upper),0,lower-2);
+            float x=(TargetX(slot,lower)+TargetX(slot+1,lower))*.5f;
+            return new Vector2(x,y-OreDiameter-.65f);
         }
         public static float TargetX(int index,int count)
         {
@@ -212,7 +241,6 @@ namespace OrePress.Physics
             ResolveArrivals();
             foreach(var ore in bodies)
             {
-                ore.ImpactAge+=FixedStep;
                 var p=ore.PositionPixels;
                 if(p.x>=ReceiverStart.x-Radius*.25f&&p.x<=ReceiverEnd.x&&p.y>FloorY-3*OreDiameter)
                     chamber.Add(ore);
@@ -225,8 +253,10 @@ namespace OrePress.Physics
             for(int i=0;i<chamber.Count;i++)
             {
                 var ore=chamber[i];
-                float vx=Mathf.Clamp((TargetX(i,chamber.Count)-ore.PositionPixels.x)*.14f,-2.1f,2.1f);
-                Drive(ore.Body,vx,12f);
+                bool crowded=chamber.Count>BedRowCapacity;
+                float limit=crowded?1.55f:2.1f;
+                float vx=Mathf.Clamp((TargetX(i,chamber.Count)-ore.PositionPixels.x)*.14f,-limit,limit);
+                Drive(ore.Body,vx,crowded?7f:12f);
             }
             phaseTime+=FixedStep;
             switch(stroke)
@@ -349,7 +379,7 @@ namespace OrePress.Physics
             foreach(var ore in bodies)
             {
                 if(!Ready(ore)||ore.LastStroke==strokeId)continue;
-                ore.LastStroke=strokeId;ore.Hits++;ore.ImpactAge=0;struck.Add(ore);
+                ore.LastStroke=strokeId;ore.Hits++;struck.Add(ore);
                 hits.Add(new CrushEvent(ore.Id,strokeId,ore.Tier,ore.PositionPixels));
             }
             stroke=Stroke.Impact;
