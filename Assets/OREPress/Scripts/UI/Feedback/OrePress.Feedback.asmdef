@@ -1,0 +1,17 @@
+{
+  "name": "OrePress.Feedback",
+  "rootNamespace": "OrePress.Presentation",
+  "references": [
+    "OrePress.Domain",
+    "OrePress.Physics"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

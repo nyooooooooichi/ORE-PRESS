@@ -24,6 +24,11 @@ namespace OrePress.Physics
         public const float FixedStep = 1f / 120f;
         public const float Skin = .12f;
         public const float ContactTolerance = .22f;
+        public const float BraceGap = 3.6f;
+        public static float BraceSeconds(float cycle) => Mathf.Clamp(cycle*.045f,.025f,.047f);
+        public static float ImpactSeconds(float cycle) => Mathf.Clamp(cycle*.054f,.042f,.064f);
+        public static float ApproachSeconds(float cycle) => Mathf.Max(.075f,cycle*.30f);
+        public static float LiftSeconds(float cycle) => Mathf.Max(.075f,cycle*.33f);
         public static readonly Vector2 FeedStart = new Vector2(7,99);
         public static readonly Vector2 FeedEnd = new Vector2(34,105);
         public static readonly Vector2 GuideStart = new Vector2(5,118);
@@ -47,7 +52,22 @@ namespace OrePress.Physics
             public CrushEvent(int id,int strokeId,int tier,Vector2 position)
             { Id=id;StrokeId=strokeId;Tier=tier;Position=position; }
         }
-        enum Stroke { Waiting, Down, Impact, Up }
+        // A single immutable impact batch is the only payout/presentation event.
+        // Each included ore is hit once on this stroke, even if it is beneath another.
+        public sealed class PressImpact
+        {
+            public int StrokeId { get; }
+            public IReadOnlyList<CrushEvent> Hits { get; }
+            public Vector2 Position { get; }
+            public Vector2 AnchorPosition { get; }
+            internal PressImpact(int strokeId,CrushEvent[] hits,Vector2 anchor)
+            {
+                StrokeId=strokeId;Hits=Array.AsReadOnly(hits);AnchorPosition=anchor;
+                Vector2 sum=Vector2.zero;foreach(var hit in hits)sum+=hit.Position;
+                Position=hits.Length>0?sum/hits.Length:anchor;
+            }
+        }
+        enum Stroke { Waiting, Approach, Brace, Strike, Impact, Up }
         readonly Scene scene;
         readonly PhysicsScene2D physics;
         readonly List<OreBody> bodies = new List<OreBody>();
@@ -58,17 +78,17 @@ namespace OrePress.Physics
         readonly Rigidbody2D ram;
         readonly BoxCollider2D ramShape;
         Stroke stroke;
-        float accumulator, phaseTime, impactRamY;
+        float accumulator, phaseTime, impactRamY, approachStartY;
         int nextId=1, strokeId;
         bool released, disposed;
         public IReadOnlyList<OreBody> Active => bodies;
         public int OreContacts { get; private set; }
         public int StrokeCount => strokeId;
-        public bool IsPressing => stroke==Stroke.Down || stroke==Stroke.Impact;
+        public bool IsPressing => stroke==Stroke.Approach || stroke==Stroke.Brace || stroke==Stroke.Strike || stroke==Stroke.Impact;
         public float RamY => ToPixels(ram.position).y;
         public float MaximumVisibleOverlap { get; private set; }
         public bool CanAdd => !disposed && bodies.Count<Capacity && FindEntry(out _);
-        public event Action<CrushEvent> Crushed;
+        public event Action<PressImpact> Crushed;
         public static Vector2 ToWorld(Vector2 pixels) => new Vector2(pixels.x*PixelsToWorld,-pixels.y*PixelsToWorld);
         public static Vector2 ToPixels(Vector2 world) => new Vector2(world.x/PixelsToWorld,-world.y/PixelsToWorld);
 
@@ -127,7 +147,7 @@ namespace OrePress.Physics
             shape.radius=Radius*PixelsToWorld;shape.sharedMaterial=oreMaterial;
             var ore=go.AddComponent<OreBody>();
             ore.Id=nextId++;ore.Tier=tier;ore.Body=rb;ore.Shape=shape;ore.Owner=this;ore.Arrived=arrived;
-            rb.linearVelocity=arrived?Vector2.zero:new Vector2(1.05f,-.05f);
+            rb.linearVelocity=arrived?Vector2.zero:new Vector2(1.45f,-.05f);
             rb.angularVelocity=arrived?0:-120;
             bodies.Add(ore);return ore;
         }
@@ -189,22 +209,15 @@ namespace OrePress.Physics
         void Step(float cycle)
         {
             chamber.Clear();
+            ResolveArrivals();
             foreach(var ore in bodies)
             {
                 ore.ImpactAge+=FixedStep;
                 var p=ore.PositionPixels;
                 if(p.x>=ReceiverStart.x-Radius*.25f&&p.x<=ReceiverEnd.x&&p.y>FloorY-3*OreDiameter)
-                {
-                    if(!ore.Arrived)
-                    {
-                        if(ore.Shape.IsTouching(receiver))ore.Arrived=true;
-                        else foreach(var other in bodies)
-                            if(other!=ore&&other.Arrived&&ore.Shape.IsTouching(other.Shape)){ore.Arrived=true;break;}
-                    }
                     chamber.Add(ore);
-                }
-                else if(ore.Shape.IsTouching(feed))Drive(ore.Body,3.0f,17f);
-                else if(ore.Shape.IsTouching(guide))Drive(ore.Body,2.5f,14f);
+                else if(ore.Shape.IsTouching(feed))Drive(ore.Body,3.6f,17f);
+                else if(ore.Shape.IsTouching(guide))Drive(ore.Body,3.0f,14f);
             }
             // Physically distribute the pile over a wide bed, avoiding a jam at the
             // bottom of the guide. Apply forces only; never snap ore positions to slots.
@@ -219,11 +232,22 @@ namespace OrePress.Physics
             switch(stroke)
             {
                 case Stroke.Waiting:
-                    if(phaseTime>=cycle*.10f&&HasReadyOre()){strokeId++;stroke=Stroke.Down;phaseTime=0;struck.Clear();}
+                    if(phaseTime>=cycle*.09f&&HasReadyOre())
+                    {
+                        strokeId++;stroke=Stroke.Approach;phaseTime=0;
+                        approachStartY=RamY;struck.Clear();
+                    }
                     break;
-                case Stroke.Down: Descend(cycle);break;
+                case Stroke.Approach: Approach(cycle);break;
+                case Stroke.Brace:
+                    // A tiny anticipation beat just above the pile. Never penetrate
+                    // if an ore rolls into the footprint during the beat.
+                    SetRam(Mathf.Min(RamY,SafeBottom()-PressHeight*.5f-BraceGap));
+                    if(phaseTime>=BraceSeconds(cycle)){stroke=Stroke.Strike;phaseTime=0;}
+                    break;
+                case Stroke.Strike: Strike(cycle);break;
                 case Stroke.Impact:
-                    if(phaseTime>=Mathf.Max(.045f,cycle*.08f)){stroke=Stroke.Up;phaseTime=0;}
+                    if(phaseTime>=ImpactSeconds(cycle)){stroke=Stroke.Up;phaseTime=0;}
                     break;
                 case Stroke.Up: Retract(cycle);break;
             }
@@ -240,11 +264,36 @@ namespace OrePress.Physics
                 }
             }
         }
+        static bool InsideReceiver(Vector2 p)
+        {
+            return p.x>=ReceiverStart.x-Radius*.25f&&p.x<=ReceiverEnd.x
+                &&p.y>=PressHomeY+PressHeight*.5f+Radius&&p.y<=FloorY+1;
+        }
+        // Propagate supported arrival through a stack, independent of iteration order.
+        // An ore still falling in from the belt cannot earn until it reaches this bed.
+        void ResolveArrivals()
+        {
+            bool changed;
+            do
+            {
+                changed=false;
+                foreach(var ore in bodies)
+                {
+                    if(ore.Arrived||!InsideReceiver(ore.PositionPixels))continue;
+                    bool supported=ore.Shape.IsTouching(receiver);
+                    if(!supported)
+                        foreach(var other in bodies)
+                            if(other!=ore&&other.Arrived&&InsideReceiver(other.PositionPixels)&&
+                                ore.Shape.IsTouching(other.Shape)){supported=true;break;}
+                    if(supported){ore.Arrived=true;changed=true;}
+                }
+            }while(changed);
+        }
         bool Ready(OreBody ore)
         {
             var p=ore.PositionPixels;
-            return ore.Arrived&&p.x>=ReceiverStart.x&&p.x<=ReceiverEnd.x
-                &&p.y>=FloorY-3*OreDiameter&&p.y<=FloorY+1;
+            return ore.Arrived&&InsideReceiver(p)&&p.x>=ReceiverStart.x
+                &&!float.IsPositiveInfinity(ContactY(p));
         }
         bool HasReadyOre()
         {
@@ -266,29 +315,52 @@ namespace OrePress.Physics
             return bottom;
         }
         void SetRam(float y)=>ram.position=ToWorld(new Vector2(PressCenterX,y));
-        void Descend(float cycle)
+        void Approach(float cycle)
+        {
+            float t=Mathf.Clamp01(phaseTime/ApproachSeconds(cycle));
+            // Accelerate into the stroke rather than crawling down at a uniform pace.
+            float next=Mathf.Lerp(approachStartY,FloorY-PressHeight*.5f,Mathf.Pow(t,1.55f));
+            float limit=SafeBottom()-PressHeight*.5f-BraceGap;
+            SetRam(Mathf.Min(next,limit));
+            if(next>=limit-.001f){stroke=Stroke.Brace;phaseTime=0;}
+        }
+        void Strike(float cycle)
         {
             float desiredBottom=RamY+PressHeight*.5f+
-                (FloorY-PressHomeY)/(Mathf.Max(.12f,cycle*.43f))*FixedStep;
+                Mathf.Max(BraceGap/.018f,(FloorY-PressHomeY)/Mathf.Max(.065f,cycle*.24f))*FixedStep;
             float safe=SafeBottom();
             SetRam(Mathf.Min(desiredBottom,safe)-PressHeight*.5f);
             if(desiredBottom<safe)return;
-            // No conflicting second gate for a contact at the edge of the chamber:
-            // one physical sweep reaches the circle surface and starts the impact.
+
+            // A genuine eligible top/edge contact anchors this strike. The head stops
+            // at that circle, but the entire supported footprint (including the
+            // buried ores of a stack) is compressed and rewarded together.
+            OreBody anchor=null;
+            float firstSurface=float.PositiveInfinity;
             foreach(var ore in bodies)
             {
                 float surface=ContactY(ore.PositionPixels);
-                if(surface>safe+Skin+ContactTolerance||!Ready(ore)||ore.LastStroke==strokeId)continue;
-                ore.LastStroke=strokeId;ore.Hits++;ore.ImpactAge=0;struck.Add(ore);
-                Crushed?.Invoke(new CrushEvent(ore.Id,strokeId,ore.Tier,ore.PositionPixels));
+                if(Ready(ore)&&surface<=safe+Skin+ContactTolerance&&surface<firstSurface)
+                {anchor=ore;firstSurface=surface;}
             }
             impactRamY=RamY;released=false;phaseTime=0;
-            stroke=struck.Count>0?Stroke.Impact:Stroke.Up;
+            if(anchor==null){stroke=Stroke.Up;return;}
+            var hits=new List<CrushEvent>(bodies.Count);
+            foreach(var ore in bodies)
+            {
+                if(!Ready(ore)||ore.LastStroke==strokeId)continue;
+                ore.LastStroke=strokeId;ore.Hits++;ore.ImpactAge=0;struck.Add(ore);
+                hits.Add(new CrushEvent(ore.Id,strokeId,ore.Tier,ore.PositionPixels));
+            }
+            stroke=Stroke.Impact;
+            Crushed?.Invoke(new PressImpact(strokeId,hits.ToArray(),anchor.PositionPixels));
         }
         void Retract(float cycle)
         {
-            float y=Mathf.MoveTowards(RamY,PressHomeY,(FloorY-PressHomeY)/Mathf.Max(.10f,cycle*.29f)*FixedStep);
-            SetRam(Mathf.Min(y,SafeBottom()-PressHeight*.5f));
+            // Fast initial lift, easing to home. Never lower the ram during return.
+            float t=Mathf.Clamp01(phaseTime/LiftSeconds(cycle));
+            float y=Mathf.Lerp(impactRamY,PressHomeY,1-(1-t)*(1-t));
+            SetRam(Mathf.Min(RamY,Mathf.Min(y,SafeBottom()-PressHeight*.5f)));
             // Tiny physical rebound after clearance, so an ore stays lively in the same
             // bed instead of being transported elsewhere or getting trapped under a pile.
             if(!released&&(RamY<=impactRamY-13f||RamY<=PressHomeY+.01f))
@@ -298,7 +370,7 @@ namespace OrePress.Physics
                     if(ore!=null)
                     {
                         float direction=(ore.Id+strokeId)%2==0?1f:-1f;
-                        ore.Body.AddForce(new Vector2(direction*.65f,1.65f+(ore.Id%3)*.20f)*ore.Body.mass,ForceMode2D.Impulse);
+                        ore.Body.AddForce(new Vector2(direction*.46f,1.45f+(ore.Id%3)*.15f)*ore.Body.mass,ForceMode2D.Impulse);
                     }
             }
             if(RamY<=PressHomeY+.01f){stroke=Stroke.Waiting;phaseTime=0;}
@@ -306,7 +378,7 @@ namespace OrePress.Physics
         void ProtectHead()
         {
             // A moving ore may approach during a fixed step. Lift before the UI renders;
-            // if descending, let the next step process the contact instead of aborting it.
+            // let the current stroke process the actual contact instead of aborting it.
             float limit=SafeBottom()-PressHeight*.5f;
             if(RamY>limit)SetRam(limit);
             foreach(var ore in bodies)

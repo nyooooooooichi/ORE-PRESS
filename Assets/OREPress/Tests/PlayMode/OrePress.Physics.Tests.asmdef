@@ -4,7 +4,8 @@
   "references": [
     "OrePress.Physics",
     "OrePress.Domain",
-    "OrePress.Persistence"
+    "OrePress.Persistence",
+    "OrePress.Feedback"
   ],
   "includePlatforms": [],
   "excludePlatforms": [],

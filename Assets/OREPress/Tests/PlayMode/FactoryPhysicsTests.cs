@@ -7,6 +7,7 @@ using UnityEngine;
 using UnityEngine.TestTools;
 using OrePress.Domain;
 using OrePress.Physics;
+using OrePress.Presentation;
 
 namespace OrePress.Tests
 {
@@ -27,14 +28,22 @@ namespace OrePress.Tests
             var line=new FactoryPhysics();
             var events=new HashSet<(int,int)>();
             OreBody original=null;
-            line.Crushed+=e=>{
+            var audioGo=new GameObject("Single ore test audio",typeof(AudioSource));
+            var source=audioGo.GetComponent<AudioSource>();
+            var feedback=new PressFeedback(source);
+            line.Crushed+=batch=>{
+                Assert.That(batch.Hits.Count,Is.EqualTo(1));
+                var e=batch.Hits[0];
                 Assert.That(events.Add((e.Id,e.StrokeId)),Is.True);
                 Assert.That(original,Is.Not.Null);
                 Assert.That(e.Id,Is.EqualTo(original.Id));
-                Assert.That(original.Compression,Is.LessThan(1));
-                Assert.That(FactoryPhysics.ContactY(e.Position)-(line.RamY+FactoryPhysics.PressHeight*.5f),
+                Assert.That(original.Compression,Is.EqualTo(OreBody.MinimumCompression).Within(.001f));
+                Assert.That(FactoryPhysics.ContactY(batch.AnchorPosition)-(line.RamY+FactoryPhysics.PressHeight*.5f),
                     Is.InRange(-.001f,FactoryPhysics.Skin+FactoryPhysics.ContactTolerance+.001f));
-                model.CreditCrush(e.Tier);
+                Assert.That(feedback.Apply(batch,model),Is.True);
+                Assert.That(feedback.Total,Is.EqualTo(10));
+                Assert.That(feedback.Apply(batch,model),Is.False);
+                Assert.That(source.clip,Is.SameAs(feedback.StrikeClip));
             };
             try
             {
@@ -52,11 +61,13 @@ namespace OrePress.Tests
                 Assert.That(line.Active.Count,Is.EqualTo(1));
                 Assert.That(line.Active[0],Is.SameAs(original));
                 Assert.That(original.Hits,Is.EqualTo(events.Count));
+                Assert.That(feedback.StrikePlays,Is.EqualTo(events.Count));
+                Assert.That(feedback.AcceptedStrikes,Is.EqualTo(events.Count));
                 Assert.That(original.Arrived,Is.True);
                 Assert.That(original.PositionPixels.y,Is.LessThanOrEqualTo(FactoryPhysics.FloorY+1));
                 Assert.That(line.MaximumVisibleOverlap,Is.LessThanOrEqualTo(.15f));
             }
-            finally{line.Dispose();}
+            finally{feedback.Dispose();UnityEngine.Object.Destroy(audioGo);line.Dispose();}
             yield return null;
         }
 
@@ -76,7 +87,7 @@ namespace OrePress.Tests
                     Assert.That(line.Active.Count,Is.EqualTo(model.OreCount));
                 }
                 var originals=new HashSet<int>();foreach(var ore in line.Active)originals.Add(ore.Id);
-                int events=0;line.Crushed+=e=>{events++;model.CreditCrush(e.Tier);};
+                int events=0;line.Crushed+=batch=>{foreach(var e in batch.Hits){events++;model.CreditCrush(e.Tier);}};
                 yield return RunFor(line,18);
                 Assert.That(events,Is.GreaterThan(6));
                 Assert.That(line.Active.Count,Is.EqualTo(7));
@@ -96,7 +107,31 @@ namespace OrePress.Tests
             var model=new FactoryModel(new FactoryState{started=true,ores=new[]{20,0,0,0,0,0,0,0,0,0}});
             var line=new FactoryPhysics();
             var contacts=new HashSet<(int,int)>();var hitIds=new HashSet<int>();
-            line.Crushed+=e=>{Assert.That(contacts.Add((e.Id,e.StrokeId)),Is.True);hitIds.Add(e.Id);model.CreditCrush(e.Tier);};
+            var audioGo=new GameObject("Rapid press audio",typeof(AudioSource));
+            var source=audioGo.GetComponent<AudioSource>();var feedback=new PressFeedback(source);
+            int batches=0,audibleBatches=0;
+            line.Crushed+=batch=>{
+                batches++;if(model.State.sound)audibleBatches++;long expected=0;
+                int eligible=0;
+                foreach(var ore in line.Active)
+                {
+                    var p=ore.PositionPixels;
+                    if(ore.Arrived&&p.x>=FactoryPhysics.ReceiverStart.x&&p.x<=FactoryPhysics.ReceiverEnd.x&&
+                        p.y>=FactoryPhysics.PressHomeY+FactoryPhysics.PressHeight*.5f+FactoryPhysics.Radius&&
+                        p.y<=FactoryPhysics.FloorY+1&&!float.IsPositiveInfinity(FactoryPhysics.ContactY(p)))eligible++;
+                }
+                Assert.That(batch.Hits.Count,Is.EqualTo(eligible));
+                foreach(var e in batch.Hits)
+                {
+                    Assert.That(contacts.Add((e.Id,e.StrokeId)),Is.True);
+                    hitIds.Add(e.Id);expected+=FactoryBalance.OreValue(e.Tier);
+                }
+                Assert.That(feedback.Apply(batch,model),Is.True);
+                Assert.That(feedback.Total,Is.EqualTo(expected));
+                Assert.That(feedback.StrikePlays,Is.EqualTo(audibleBatches));
+                Assert.That(source.clip,Is.SameAs(feedback.StrikeClip));
+                Assert.That(source.loop,Is.False);
+            };
             try
             {
                 line.RestoreInventory(model.State.ores);
@@ -110,9 +145,17 @@ namespace OrePress.Tests
                 Assert.That(hitIds.Count,Is.EqualTo(20));
                 Assert.That(line.Active.Count,Is.EqualTo(20));
                 Assert.That(model.State.cash,Is.EqualTo(contacts.Count*10));
+                Assert.That(feedback.AcceptedStrikes,Is.EqualTo(batches));
+                Assert.That(feedback.StrikePlays,Is.EqualTo(audibleBatches));
+                int played=feedback.StrikePlays;long beforeMute=model.State.cash;
+                model.State.sound=false;feedback.Stop();
+                yield return RunFor(line,2,.32f);
+                Assert.That(model.State.cash,Is.GreaterThan(beforeMute));
+                Assert.That(feedback.StrikePlays,Is.EqualTo(played));
+                Assert.That(audioGo.GetComponents<AudioSource>().Length,Is.EqualTo(1));
                 Assert.That(line.MaximumVisibleOverlap,Is.LessThanOrEqualTo(.15f));
             }
-            finally{line.Dispose();}
+            finally{feedback.Dispose();UnityEngine.Object.Destroy(audioGo);line.Dispose();}
             yield return null;
         }
 
@@ -138,7 +181,7 @@ namespace OrePress.Tests
                 {
                     restored.RestoreInventory(reopened.State.ores);
                     Assert.That(restored.Active.Count,Is.EqualTo(1));Assert.That(reopened.State.cash,Is.Zero);
-                    restored.Crushed+=e=>reopened.CreditCrush(e.Tier);
+                    restored.Crushed+=batch=>{foreach(var e in batch.Hits)reopened.CreditCrush(e.Tier);};
                     yield return RunFor(restored,6);
                     Assert.That(reopened.State.cash,Is.GreaterThan(10));
                     Assert.That(restored.Active.Count,Is.EqualTo(1));
@@ -147,6 +190,74 @@ namespace OrePress.Tests
             }
             finally{line.Dispose();if(Directory.Exists(path))Directory.Delete(path,true);}
             yield return null;
+        }
+
+        [UnityTest] public IEnumerator StackedMixedTiersPayOneCombinedAmountAndOneSound()
+        {
+            var state=new FactoryState{started=true,ores=new[]{2,1,1,0,0,0,0,0,0,0}};
+            var model=new FactoryModel(state);var line=new FactoryPhysics();
+            var audioGo=new GameObject("Stacked ore test audio",typeof(AudioSource));
+            var source=audioGo.GetComponent<AudioSource>();var feedback=new PressFeedback(source);
+            try
+            {
+                line.RestoreInventory(model.State.ores);
+                var low=line.Active[0];var outside=line.Active[1];var top=line.Active[2];var side=line.Active[3];
+                float ground=FactoryPhysics.FloorY-FactoryPhysics.Radius-.08f;
+                low.Body.position=FactoryPhysics.ToWorld(new Vector2(150,ground));
+                top.Body.position=FactoryPhysics.ToWorld(new Vector2(150,ground-FactoryPhysics.OreDiameter-.08f));
+                side.Body.position=FactoryPhysics.ToWorld(new Vector2(220,ground));
+                // Keep a deliberately stacked column while the real physics solver
+                // settles it vertically. The fourth ore is still outside the receiver.
+                foreach(var ore in new[]{low,top,side})
+                {ore.Body.linearVelocity=Vector2.zero;ore.Body.constraints=RigidbodyConstraints2D.FreezePositionX;}
+                outside.Body.position=FactoryPhysics.ToWorld(new Vector2(14,60));
+                outside.Body.linearVelocity=Vector2.zero;outside.Body.constraints=RigidbodyConstraints2D.FreezeAll;
+                int batches=0;
+                line.Crushed+=batch=>{
+                    batches++;
+                    Assert.That(batch.Hits.Count,Is.EqualTo(3));
+                    var ids=new HashSet<int>();foreach(var hit in batch.Hits)ids.Add(hit.Id);
+                    Assert.That(ids.SetEquals(new[]{low.Id,top.Id,side.Id}),Is.True);
+                    // The lower ore is a full circle diameter below the top surface,
+                    // so this is a genuine stack batch, not three equal-height touches.
+                    Assert.That(low.PositionPixels.y-top.PositionPixels.y,Is.GreaterThan(FactoryPhysics.OreDiameter*.7f));
+                    Assert.That(low.Compression,Is.EqualTo(top.Compression).Within(.001f));
+                    Assert.That(side.Compression,Is.EqualTo(top.Compression).Within(.001f));
+                    Assert.That(feedback.Apply(batch,model),Is.True);
+                    Assert.That(feedback.Total,Is.EqualTo(130)); // 10 + 30 + 90; excluded ore gives nothing.
+                    Assert.That(feedback.Apply(batch,model),Is.False);
+                    Assert.That(feedback.StrikePlays,Is.EqualTo(batches));
+                };
+                // Stop on the first hit so later natural rebound cannot invalidate the
+                // deliberately stacked setup used for this assertion.
+                for(int step=0;step<360&&batches==0;step++)
+                {line.Advance(FactoryPhysics.FixedStep,1.25f);if(step%30==0)yield return null;}
+                Assert.That(batches,Is.EqualTo(1));Assert.That(model.State.cash,Is.EqualTo(130));
+                Assert.That(line.Active.Count,Is.EqualTo(4));
+                Assert.That(outside.Hits,Is.Zero);
+                Assert.That(source.clip,Is.SameAs(feedback.StrikeClip));
+                Assert.That(feedback.StrikePlays,Is.EqualTo(1));
+            }
+            finally{feedback.Dispose();UnityEngine.Object.Destroy(audioGo);line.Dispose();}
+            yield return null;
+        }
+
+        [Test] public void StrikeTimingAndWaveformRemainBrief()
+        {
+            Assert.That(FactoryPhysics.BraceSeconds(.32f),Is.InRange(.025f,.047f));
+            Assert.That(FactoryPhysics.BraceSeconds(1.25f),Is.InRange(.025f,.047f));
+            Assert.That(OreBody.CompressionAt(0),Is.EqualTo(.58f).Within(.001f));
+            Assert.That(OreBody.CompressionAt(.03f),Is.EqualTo(.58f).Within(.001f));
+            Assert.That(OreBody.CompressionAt(.09f),Is.InRange(.58f,1f));
+            Assert.That(OreBody.CompressionAt(.16f),Is.EqualTo(1f).Within(.001f));
+            Assert.That(PressFeedback.CoinAmplitude,Is.LessThan(.31f*.15f));
+            Assert.That(PressFeedback.CoinAmplitude,Is.LessThan(PressFeedback.PressAmplitude*.06f));
+            var samples=PressFeedback.BuildSamples(true);
+            Assert.That(samples.Length/(float)PressFeedback.SampleRate,Is.LessThan(.32f));
+            float peak=0;foreach(float s in samples){Assert.That(float.IsNaN(s),Is.False);peak=Mathf.Max(peak,Mathf.Abs(s));}
+            Assert.That(peak,Is.InRange(.25f,.961f));
+            Assert.That(Mathf.Abs(samples[0]),Is.LessThan(.001f));
+            Assert.That(Mathf.Abs(samples[samples.Length-1]),Is.LessThan(.001f));
         }
 
         [Test] public void GeometryLeavesRoomForAllOwnedOresAndStopsAtCircleSurface()
