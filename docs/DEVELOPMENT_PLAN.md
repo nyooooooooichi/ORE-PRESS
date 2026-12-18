@@ -1,6 +1,6 @@
 # Development plan — ORE PRESS
 
-Date: 2026-12-18. Repository foundation only. Unity has not been initialized or built here.
+Date: 2026-12-18. Unity 6.7 LTS (6000.7.0f1) project initialized by the owner and synced to GitHub. First development preview added; Unity compile/build and test execution remain pending. See [factory preview](FACTORY_PREVIEW.md).
 
 ## Technology direction
 - Unity 6, C#, 2D portrait. Select and pin an exact installed Unity 6 patch and compatible packages when the actual editor can initialize the project. Commit generated project settings and Unity .meta files; never hand-fabricate editor version or generated metadata.
