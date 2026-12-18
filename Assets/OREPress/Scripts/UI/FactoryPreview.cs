@@ -24,7 +24,6 @@ namespace OrePress
         static readonly Color Mint = new Color32(99,224,182,255);
         static readonly Color Steel = new Color32(119,151,163,255);
         readonly List<Image> ores = new List<Image>();
-        readonly List<RectTransform> beltMarks = new List<RectTransform>();
         readonly List<Image> sparks = new List<Image>();
         FactoryModel model;
         FactorySave save;
@@ -34,14 +33,13 @@ namespace OrePress
         AudioClip feedSound, crushSound;
         Vector2 lastCrushPosition;
         long shownReward;
-        float beltPhase;
         Font font;
         RectTransform canvasRoot, root, factory, ram, shaft, progress, overlay;
         Text cash, stage, stageProgress, rate, count, pickup, status, buyLabel, mergeLabel, speedLabel, shopLabel, evolutionLabel, saveWarning;
         Button buyButton, mergeButton, speedButton, shopButton, evolutionButton, feedButton;
         Text feedLabel;
         float rewardAge=10, mergeAge=10, rootWidth, rootHeight, popupWidth;
-        float frameX,frameY,frameScaleX,frameScaleY,beltY,progressWidth,factoryWidth;
+        float frameX,frameY,frameScaleX,frameScaleY,progressWidth,factoryWidth;
         bool paused,focused=true,settings;
         Vector2 lastSize;
         Rect lastSafe;
@@ -100,7 +98,7 @@ namespace OrePress
             string oldModal=modal;
             if(root!=null){root.gameObject.SetActive(false);Destroy(root.gameObject);}
             overlay=null;settings=false;modal="";
-            ores.Clear();beltMarks.Clear();sparks.Clear();
+            ores.Clear();sparks.Clear();
             root=new GameObject("Responsive Content",typeof(RectTransform)).GetComponent<RectTransform>();
             root.SetParent(canvasRoot,false);root.anchorMin=root.anchorMax=new Vector2(.5f,.5f);
             root.pivot=new Vector2(.5f,.5f);root.sizeDelta=new Vector2(rootWidth,rootHeight);
@@ -108,8 +106,7 @@ namespace OrePress
             BuildLayout(wide);
             Refresh();
             RenderPhysics();
-            if(!model.State.started)ShowTutorial();
-            else if(oldModal=="SETTINGS")ShowSettings();
+            if(oldModal=="SETTINGS")ShowSettings();
             else if(oldModal=="SHOP"||oldModal=="EVOLUTION")ShowPreviewNotice(oldModal);
         }
 
@@ -128,7 +125,7 @@ namespace OrePress
                 Box(root,sx,header,sidebar,navY-header-gap,Dark);
                 Label(root,"UPGRADES",sx+12,header+8,sidebar-24,26,18,Muted,TextAnchor.MiddleLeft,FontStyle.Bold);
                 float rowH=(navY-header-67)/3;
-                buyButton=UpgradeCard(sx+8,header+40,sidebar-16,rowH,"ore0","ADD ORE","Unlock merge stock",()=>{if(model.Buy()){Persist();Refresh();}});
+                buyButton=UpgradeCard(sx+8,header+40,sidebar-16,rowH,"ore0","ADD ORE","Unlock merge stock",AddOre);
                 mergeButton=UpgradeCard(sx+8,header+40+rowH+4,sidebar-16,rowH,"merge","MERGE ORE","Combine matching ores",()=>{if(model.Merge()){mergeAge=0;Persist();Refresh();}});
                 speedButton=UpgradeCard(sx+8,header+40+(rowH+4)*2,sidebar-16,rowH,"speed","PRESS SPEED","Faster crushing",()=>{if(model.UpgradeSpeed()){Persist();Refresh();}});
             }
@@ -138,7 +135,7 @@ namespace OrePress
                 float upgradesY=navY-gap-upgradesHeight;
                 BuildFactory(margin,header,w-2*margin,upgradesY-header-gap);
                 float card=(w-2*margin-2*gap)/3;
-                buyButton=UpgradeCard(margin,upgradesY,card,upgradesHeight,"ore0","ADD ORE","For higher tiers",()=>{if(model.Buy()){Persist();Refresh();}});
+                buyButton=UpgradeCard(margin,upgradesY,card,upgradesHeight,"ore0","ADD ORE","For higher tiers",AddOre);
                 mergeButton=UpgradeCard(margin+card+gap,upgradesY,card,upgradesHeight,"merge","MERGE","Match 2 ores",()=>{if(model.Merge()){mergeAge=0;Persist();Refresh();}});
                 speedButton=UpgradeCard(margin+(card+gap)*2,upgradesY,card,upgradesHeight,"speed","PRESS SPEED","Faster cycles",()=>{if(model.UpgradeSpeed()){Persist();Refresh();}});
             }
@@ -179,26 +176,28 @@ namespace OrePress
             Art(factory,"room",2,2,w-4,h-4);
             Box(factory,0,0,w,2,Edge);Box(factory,0,h-2,w,2,Edge);
             Box(factory,0,0,2,h,Edge);Box(factory,w-2,0,2,h,Edge);
-            // Preserve the original atlas and large factory viewport; reserve a thumb-friendly
-            // feed control over the bottom floor, with accurate physical-to-UI coordinates.
-            float fy=Mathf.Min((w-28)/224f,(h-112)/249f);
-            float fx=Mathf.Min((w-28)/224f,fy*(w/h>1.1f?1.42f:1f));
+            // Render the same normalized coordinates and surfaces used by the physics scene.
+            float fy=Mathf.Min((w-28)/224f,(h-145)/254f),fx=fy;
             frameScaleX=fx;frameScaleY=fy;
             frameX=(w-224*fx)/2;
-            frameY=Mathf.Max(52+25*fy,(h-250*fy)/2+3);
-            beltY=frameY+192*fy-1;
+            frameY=52+(h-145-254*fy)/2;
             float center=w/2;
-            Art(factory,"hopper",center-48*fx,frameY-25*fy,96*fx,48*fy);
-            Art(factory,"frame",frameX,frameY,224*fx,192*fy);
-            Art(factory,"belt",frameX,beltY,224*fx,32*fy);
-            for(int i=0;i<18;i++)beltMarks.Add(Box(factory,frameX+7*fx+i*11.5f*fx,beltY+4*fy,2*fx,7*fy,Steel));
-            // Original conveyor sprite reused as a sloping infeed, aligned with its collider.
-            Vector2 feedA=FactoryPhysics.FeedStart,feedB=FactoryPhysics.FeedEnd;
-            Vector2 delta=new Vector2((feedB.x-feedA.x)*fx,(feedB.y-feedA.y)*fy);
-            var infeed=Art(factory,"belt",frameX+feedA.x*fx,frameY+feedA.y*fy,delta.magnitude,12*fy).rectTransform;
-            infeed.pivot=new Vector2(0,1);infeed.localRotation=Quaternion.Euler(0,0,-Mathf.Atan2(delta.y,delta.x)*Mathf.Rad2Deg);
-            // The shaft/head use the same pixel-art assets, with the head narrowed to let the
-            // upper infeed pass beside it. Their positions follow the kinematic Rigidbody2D.
+            Art(factory,"crown",frameX,frameY,224*fx,48*fy);
+            Art(factory,"supportLeft",frameX-2*fx,frameY+48*fy,8*fx,124*fy);
+            Art(factory,"supportRight",frameX+208*fx,frameY+48*fy,17*fx,124*fy);
+            // Short belt, open gap, sloped guide and a distinct flat receiving plate.
+            DrawSurface(FactoryPhysics.FeedStart,FactoryPhysics.FeedEnd,6,true);
+            DrawSurface(FactoryPhysics.GuideStart,FactoryPhysics.GuideEnd,5,false);
+            DrawSurface(FactoryPhysics.ReceiverStart,FactoryPhysics.ReceiverEnd,7,false);
+            Box(factory,frameX+103*fx,frameY+166*fy,104*fx,2*fy,Gold);
+            Box(factory,frameX+.5f*fx,frameY+34*fy,5*fx,103*fy,Edge);
+            Box(factory,frameX+206.5f*fx,frameY+86*fy,5*fx,86*fy,Edge);
+            Box(factory,frameX+3*fx,frameY+30*fy,73*fx,5*fy,Edge);
+            // The front outlet carries intact ores to a separate visible collection tray.
+            Box(factory,frameX+3*fx,frameY+176*fy,210*fx,73*fy,new Color32(17,29,40,240));
+            Art(factory,"belt",frameX+3*fx,frameY+190*fy,210*fx,10*fy);
+            Box(factory,frameX+3*fx,frameY+205*fy,210*fx,44*fy,Panel);
+            Box(factory,frameX+3*fx,frameY+249*fy,210*fx,2*fy,Steel);
             shaft=Box(factory,frameX+(FactoryPhysics.PressCenterX-8)*fx,frameY+36*fy,16*fx,12*fy,Steel);
             Box(shaft,1,0,3*fx,12*fy,new Color32(192,212,207,255));
             for(int i=0;i<FactoryPhysics.Capacity;i++)
@@ -224,12 +223,23 @@ namespace OrePress
             feedLabel=feedButton.GetComponentInChildren<Text>();
         }
 
+        void DrawSurface(Vector2 a,Vector2 b,float thickness,bool belt)
+        {
+            Vector2 delta=(b-a)*frameScaleX;
+            float x=frameX+a.x*frameScaleX,y=frameY+a.y*frameScaleY;
+            RectTransform t=belt?Art(factory,"belt",x,y,delta.magnitude,thickness*frameScaleY).rectTransform:
+                Box(factory,x,y,delta.magnitude,thickness*frameScaleY,Steel);
+            t.pivot=new Vector2(0,1);
+            t.localRotation=Quaternion.Euler(0,0,-Mathf.Atan2(delta.y,delta.x)*Mathf.Rad2Deg);
+        }
+
         Button UpgradeCard(float x,float y,float w,float h,string icon,string title,string hint,Action action)
         {
             var card=Box(root,x,y,w,h,Panel);
             Box(card,0,0,w,3,Edge);
             Art(card,icon,9,9,28,28);
-            Label(card,title,42,5,w-48,28,w<170?13:17,TextColor,TextAnchor.MiddleLeft,FontStyle.Bold);
+            Label(card,title,42,5,w-48,28,w<170?12:17,TextColor,TextAnchor.MiddleLeft,FontStyle.Bold);
+
             Label(card,hint,10,38,w-20,23,13,Muted,TextAnchor.MiddleLeft);
             return MakeButton(card,"",8,h-43,w-16,35,Mint,action,18,Ink);
         }
@@ -289,7 +299,8 @@ namespace OrePress
             stageProgress.text="$"+FactoryBalance.Format(Math.Min(s.stageIncome,FactoryBalance.Target(1)))+" / $15K";
             progress.sizeDelta=new Vector2(progressWidth*Mathf.Clamp01((float)s.stageIncome/FactoryBalance.Target(1)),7);
             rate.text="$"+FactoryBalance.Format(model.NextOreValue)+" / ORE";
-            buyLabel.text=model.OreCount>=FactoryBalance.MaxOre?"MAX":"$"+FactoryBalance.Format(model.BuyPrice);
+            buyLabel.fontSize=14;
+            buyLabel.text=!s.started?"ADD ORE · FREE":model.OreCount>=FactoryBalance.MaxOre?"MAX":"ADD ORE · $"+FactoryBalance.Format(model.BuyPrice);
             mergeLabel.text=model.MergeTier<0?"NEED 2":"$"+FactoryBalance.Format(model.MergePrice);
             speedLabel.text=s.speed>=FactoryBalance.MaxSpeed?"MAX":"$"+FactoryBalance.Format(model.SpeedPrice);
             buyButton.interactable=model.CanBuy;mergeButton.interactable=model.CanMerge;speedButton.interactable=model.CanSpeed;
@@ -301,10 +312,18 @@ namespace OrePress
         void RefreshFeed()
         {
             if(feedButton==null||line==null)return;
-            count.text="IN LINE "+line.Active.Count+"  •  OWNED "+FactoryBalance.Format(model.OreCount);
+            count.text="IN LINE "+(line.InLine+line.Queued)+"  •  OWNED "+FactoryBalance.Format(model.OreCount);
             bool ready=model.State.started&&line.CanFeed;
             feedButton.interactable=ready;
-            feedLabel.text=ready?"FEED ORE":model.State.started?"LINE FULL":"FEED ORE";
+            feedLabel.text=ready?"FEED ORE":model.State.started?"LINE FULL":"ADD ORE FIRST";
+        }
+        void AddOre()
+        {
+            if(settings||line==null)return;
+            var result=model.AddOre(_=>Persist());
+            if(result==AddOreResult.FreeGranted)FeedOne();
+            else if(result==AddOreResult.Purchased)Persist();
+            Refresh();
         }
         void FeedOne()
         {
@@ -331,7 +350,7 @@ namespace OrePress
             Fit();
             if(root==null||paused||!focused||settings||!model.State.started)return;
             float dt=Mathf.Min(.1f,Time.unscaledDeltaTime);
-            rewardAge+=dt;mergeAge+=dt;beltPhase=Mathf.Repeat(beltPhase+dt*1.4f,1);
+            rewardAge+=dt;mergeAge+=dt;
             line.Advance(dt,(float)FactoryBalance.CycleSeconds(model.State.speed));
             RefreshFeed();RenderPhysics();
         }
@@ -351,11 +370,9 @@ namespace OrePress
                 var sprite=art.Get("ore"+body.Tier);
                 if(image.sprite!=sprite)image.sprite=sprite;
                 var t=image.rectTransform;t.anchoredPosition=new Vector2(frameX+pos.x*fx,-(frameY+pos.y*fy));
-                t.sizeDelta=new Vector2(FactoryPhysics.OreDiameter*fx,FactoryPhysics.OreDiameter*fy);
+                t.sizeDelta=new Vector2(FactoryPhysics.OreDiameter*fx,FactoryPhysics.OreDiameter*fy*body.Compression);
                 t.localRotation=Quaternion.Euler(0,0,body.Rotation);
             }
-            for(int i=0;i<beltMarks.Count;i++)
-                beltMarks[i].anchoredPosition=new Vector2(frameX+(7+(i*11.5f+beltPhase*11.5f)%207)*fx,-(beltY+4*fy));
             float fade=Mathf.Clamp01(1-rewardAge/.45f);
             float impactX=frameX+lastCrushPosition.x*fx,impactY=frameY+lastCrushPosition.y*fy;
             for(int i=0;i<sparks.Count;i++)
@@ -369,14 +386,14 @@ namespace OrePress
             }
             pickup.color=new Color(Gold.r,Gold.g,Gold.b,Mathf.Clamp01(1-rewardAge/.75f));
             pickup.rectTransform.anchoredPosition=new Vector2(8,-Mathf.Max(50,impactY-64-rewardAge*48));
-            status.text=mergeAge<1?"ORE MERGED!":model.State.stageOneCleared?"STAGE 1 COMPLETE":line.IsPressing?"CRUSHING":"TAP TO FEED";
+            status.text=mergeAge<1?"ORE MERGED!":model.State.stageOneCleared?"STAGE 1 COMPLETE":line.IsPressing?"CRUSHING":!model.State.started?"START WITH ADD ORE":"COLLECTED "+line.StoredCount+(line.Queued>0?" · QUEUE "+line.Queued:"");
             // Real contact causes a brief metallic flash, without moving the collision geometry.
             ram.GetComponent<Image>().color=rewardAge<.085f?new Color(1f,.86f,.53f,1f):Color.white;
         }
         static AudioClip MakeSound(bool crush)
         {
             // Short original synthesized metal/stone sound, not sourced from another game.
-            const int sampleRate=22050;float duration=crush ? .23f : .075f;
+            const int sampleRate=22050;float duration=crush ? .32f : .075f;
             var samples=new float[Mathf.CeilToInt(sampleRate*duration)];
             var random=new System.Random(crush?819:218);
             for(int i=0;i<samples.Length;i++)
@@ -385,16 +402,19 @@ namespace OrePress
                 float noise=(float)(random.NextDouble()*2-1);
                 float thud=Mathf.Sin(2*Mathf.PI*(crush?91:280)*t)*Mathf.Exp(-t*(crush?25:65));
                 float ring=(Mathf.Sin(2*Mathf.PI*719*t)+.46f*Mathf.Sin(2*Mathf.PI*1469*t))*Mathf.Exp(-t*(crush?23:80));
-                samples[i]=Mathf.Clamp((crush ? .44f : .15f)*thud+.18f*ring+.24f*noise*Mathf.Exp(-t*98),-1,1);
+                float ct=Mathf.Max(0,t-.035f);
+                float coin=crush && t>=.035f ? .26f*(Mathf.Sin(2*Mathf.PI*1318*ct)+.55f*Mathf.Sin(2*Mathf.PI*1976*ct))*Mathf.Exp(-ct*17):0;
+                samples[i]=Mathf.Clamp(coin+(crush ? .44f : .15f)*thud+.18f*ring+.24f*noise*Mathf.Exp(-t*98),-1,1);
             }
             var clip=AudioClip.Create(crush?"Original hydraulic impact":"Original ore feed",samples.Length,1,sampleRate,false);
             clip.SetData(samples,0);return clip;
         }
 
-        void Persist()
+        bool Persist()
         {
-            if(save==null||model==null)return;bool ok=save.Save(model.State);
+            if(save==null||model==null)return false;bool ok=save.Save(model.State);
             if(saveWarning!=null)saveWarning.text=ok?"":"SAVE FAILED • CHECK DEVICE STORAGE";
+            return ok;
         }
         RectTransform Popup(string title)
         {
@@ -406,13 +426,6 @@ namespace OrePress
             return panel;
         }
         void ClosePopup(){if(overlay!=null){Destroy(overlay.gameObject);overlay=null;}settings=false;modal="";}
-        void ShowTutorial()
-        {
-            var panel=Popup("WELCOME TO ORE PRESS");
-            Art(panel,"ore0",popupWidth/2-52,86,104,104);
-            Label(panel,"Your first ore is free. Tap FEED ORE to send one ore down the conveyor. Earn cash only when the press crushes it.",24,203,popupWidth-48,158,21,TextColor,TextAnchor.MiddleCenter);
-            MakeButton(panel,"CLAIM FREE ORE",24,399,popupWidth-48,67,Mint,()=>{bool started=model.Start();if(started){Persist();Refresh();}ClosePopup();if(started)FeedOne();},21,Ink);
-        }
         void ShowSettings()
         {
             if(settings)return;var panel=Popup("SETTINGS");

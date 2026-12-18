@@ -10,17 +10,26 @@ namespace OrePress.Tests
             var model = new FactoryModel();
             Assert.That(model.OreCount, Is.Zero);
             Assert.That(model.CreditCrush(0), Is.Zero);
-            Assert.That(model.Start(), Is.True);
-            Assert.That(model.Start(), Is.False);
+            Assert.That(model.AddOre(_=>true), Is.EqualTo(AddOreResult.FreeGranted));
+            Assert.That(model.AddOre(_=>true), Is.EqualTo(AddOreResult.Rejected));
             Assert.That(model.OreCount, Is.EqualTo(1));
             Assert.That(model.State.cash, Is.Zero);
             Assert.That(model.NextOreTier,Is.EqualTo(0));
         }
 
+        [Test] public void FailedStarterSaveDoesNotGrantOre()
+        {
+            var model=new FactoryModel();
+            Assert.That(model.AddOre(_=>false),Is.EqualTo(AddOreResult.Rejected));
+            Assert.That(model.State.started,Is.False);
+            Assert.That(model.OreCount,Is.Zero);
+            Assert.That(model.AddOre(_=>true),Is.EqualTo(AddOreResult.FreeGranted));
+        }
+
         [Test] public void OnlyExplicitCrushCreditsSingleOre()
         {
             var model = new FactoryModel();
-            model.Start();
+            model.AddOre(_=>true);
             Assert.That(model.State.cash,Is.Zero);
             Assert.That(model.CreditCrush(-1),Is.Zero);
             Assert.That(model.CreditCrush(10),Is.Zero);
@@ -32,7 +41,7 @@ namespace OrePress.Tests
         [Test] public void BuyingAndMergingSpendCashWithoutReducingEarnedProgress()
         {
             var model = new FactoryModel();
-            model.Start();
+            model.AddOre(_=>true);
             Assert.That(model.Buy(), Is.False);
             for(int i=0;i<15;i++)model.CreditCrush(0);
             Assert.That(model.State.cash, Is.EqualTo(150));

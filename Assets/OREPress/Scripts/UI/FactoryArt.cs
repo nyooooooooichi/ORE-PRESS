@@ -23,6 +23,9 @@ namespace OrePress
             texture.wrapMode = TextureWrapMode.Clamp;
             Add("room",0,0,256,256);
             Add("frame",256,0,224,192);
+            Add("crown",256,0,224,48);
+            Add("supportLeft",256,48,28,124);
+            Add("supportRight",452,48,28,124);
             Add("ram",256,192,160,32);
             Add("belt",256,224,224,32);
             Add("hopper",0,256,96,48);
