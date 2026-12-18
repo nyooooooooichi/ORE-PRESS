@@ -10,9 +10,9 @@ namespace OrePress.Presentation
     public sealed class PressFeedback : IDisposable
     {
         public const int SampleRate=24000;
-        public const float StrikeDuration=.185f;
-        public const float CoinAmplitude=.035f;
-        public const float PressAmplitude=.64f;
+        public const float StrikeDuration=.136f;
+        public const float CoinAmplitude=.027f;
+        public const float PressAmplitude=.49f;
         readonly AudioSource source;
         readonly AudioClip strikeClip, addClip;
         public int LastStrokeId {get;private set;}=-1;
@@ -39,7 +39,7 @@ namespace OrePress.Presentation
             foreach(var hit in impact.Hits)model.CreditCrush(hit.Tier);
             Total=model.State.cash-before;
             Position=impact.Position;
-            if(model.State.sound){PlayExclusive(strikeClip,.9f);StrikePlays++;}
+            if(model.State.sound){PlayExclusive(strikeClip,.86f);StrikePlays++;}
             return true;
         }
         public void PlayAdd(bool sound)
@@ -62,8 +62,8 @@ namespace OrePress.Presentation
             var clip=AudioClip.Create(name,samples.Length,1,SampleRate,false);
             clip.SetData(samples,0);return clip;
         }
-        // Original synthesis. A low falling-frequency thump and a short steel snap
-        // dominate. The coin tail is about 19 dB below its former .31 coefficient
+        // Original synthesis. A lighter falling-frequency knock and a short steel snap
+        // dominate. The coin tail is about 21 dB below its former .31 coefficient
         // and is baked in once; no separate overlapping coin AudioSource exists.
         public static float[] BuildSamples(bool strike)
         {
@@ -79,14 +79,14 @@ namespace OrePress.Presentation
                 float value;
                 if(strike)
                 {
-                    float phase=tau*(65*t+58*(1-Mathf.Exp(-t*37))/37);
-                    float thump=PressAmplitude*Mathf.Sin(phase)*Mathf.Exp(-t*34);
-                    float steel=.15f*Mathf.Sin(tau*421*t)*Mathf.Exp(-t*60)
-                        +.065f*Mathf.Sin(tau*947*t)*Mathf.Exp(-t*82)
-                        +.19f*noise*Mathf.Exp(-t*155);
-                    float c=t-.021f;
+                    float phase=tau*(91*t+49*(1-Mathf.Exp(-t*46))/46);
+                    float thump=PressAmplitude*Mathf.Sin(phase)*Mathf.Exp(-t*51);
+                    float steel=.18f*Mathf.Sin(tau*574*t)*Mathf.Exp(-t*79)
+                        +.07f*Mathf.Sin(tau*1140*t)*Mathf.Exp(-t*105)
+                        +.13f*noise*Mathf.Exp(-t*190);
+                    float c=t-.016f;
                     float coin=c>=0?CoinAmplitude*(Mathf.Sin(tau*1510*c)+.48f*Mathf.Sin(tau*2180*c))
-                        *Mathf.Clamp01(c/.003f)*Mathf.Exp(-c*34):0;
+                        *Mathf.Clamp01(c/.003f)*Mathf.Exp(-c*47):0;
                     value=thump+steel+coin;
                 }
                 else

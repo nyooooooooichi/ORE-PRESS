@@ -1,6 +1,6 @@
 # Development plan — ORE PRESS
 
-Date: 2026-12-18. Unity 6.7 LTS (6000.7.0f1) project initialized by the owner and synced to GitHub. v0.6 retains the v0.5 permanent physical ore loop and tunes the existing button/press/squash/audio timing, footprint-wide repeated impact batches and single total/monophonic feedback. Unity compile/build and PlayMode checks remain pending. See [factory preview](FACTORY_PREVIEW.md).
+Date: 2026-12-18. Unity 6.7 LTS (6000.7.0f1) project initialized by the owner and synced to GitHub. v0.7 retains the permanent physical ore loop and footprint-wide repeated payouts; increases ore size, anchors the squash and visible ram to the bed, shortens impact audio, and opens the central factory area with compact English controls. Unity compile/build and PlayMode checks remain pending. See [factory preview](FACTORY_PREVIEW.md).
 
 ## Technology direction
 - Unity 6, C#, 2D portrait. Select and pin an exact installed Unity 6 patch and compatible packages when the actual editor can initialize the project. Commit generated project settings and Unity .meta files; never hand-fabricate editor version or generated metadata.

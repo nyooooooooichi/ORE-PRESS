@@ -20,7 +20,7 @@ Baseline: 2026-12-18 (JST). Source: owner design conversation. This is a require
 5. Spend CASH to add permanent ore bodies, merge two compatible ores into one higher tier (the only ordinary removal of a body), and upgrade press speed. Play through stage targets, earn PICKAXE, unlock evolution and equipment.
 6. Maintain original pixel art and English UI. Prioritize physical feedback, rapid presses and no jamming.
 
-Provisional preview geometry: up to 20 permanent physical bodies; each saved ore entry restores exactly one body and tier on start, with no reward on restore. Temporary inlet crowding disables purchase before charging. Smaller ore size, wide receiver, gentle dispersal forces, transient visual squash and physical rebound are trial tuning values, not final balance.
+Provisional preview geometry: up to 20 permanent physical bodies; each saved ore entry restores exactly one body and tier on start, with no reward on restore. Temporary inlet crowding disables purchase before charging. The v0.7 ore diameter is 13.6 design pixels (up from 11.2); wide receiver, staggered restore slots when crowded, gentle dispersal forces, grounded squash and physical rebound are trial tuning values, not final balance.
 
 Three CASH upgrade categories remain ADD ORE, MERGE ORE and PRESS SPEED. Exact costs, tier/capacity tuning, press/transport parameters and full merge animation remain provisional. Earlier design includes a free upgrade offer via rewarded ad when CASH is insufficient; exact eligibility, frequency and UI are TBD.
 
