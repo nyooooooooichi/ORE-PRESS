@@ -8,6 +8,7 @@ using UnityEngine.InputSystem.UI;
 using UnityEngine.SceneManagement;
 using OrePress.Domain;
 using OrePress.Physics;
+using OrePress.Presentation;
 
 namespace OrePress
 {
@@ -31,10 +32,11 @@ namespace OrePress
         FactoryArt art;
         FactoryPhysics line;
         AudioSource audioSource;
-        AudioClip feedSound, crushSound;
+        PressFeedback feedback;
+        RectTransform buyPulse;
+        bool buyPressed;
         Vector2 lastCrushPosition;
         long shownReward;
-        int lastRewardStroke=-1;
         bool incomeDirty,savePending;
         float incomeSaveAge;
         Font font;
@@ -67,8 +69,7 @@ namespace OrePress
             line.RestoreInventory(model.State.ores);
             line.Crushed+=OnOreCrushed;
             audioSource=gameObject.AddComponent<AudioSource>();
-            audioSource.playOnAwake=false;audioSource.spatialBlend=0;
-            feedSound=MakeSound(false);crushSound=MakeSound(true);
+            feedback=new PressFeedback(audioSource);
             if(EventSystem.current==null)
             {
                 var ev=new GameObject("ORE PRESS Input",typeof(EventSystem),typeof(InputSystemUIInputModule));
@@ -213,18 +214,19 @@ namespace OrePress
             ram=Art(factory,"ram",frameX+FactoryPhysics.PressLeft*fx,
                 frameY+(FactoryPhysics.PressHomeY-FactoryPhysics.PressHeight/2)*fy,
                 FactoryPhysics.PressWidth*fx,FactoryPhysics.PressHeight*fy).rectTransform;
-            for(int i=0;i<10;i++)
+            for(int i=0;i<4;i++)
             {
-                var spark=Box(factory,center,frameY+150*fy,3*fy,3*fy,i%3==0?Gold:Mint).GetComponent<Image>();
+                var spark=Box(factory,center,frameY+150*fy,2.5f*fy,2.5f*fy,i%2==0?Gold:Steel).GetComponent<Image>();
                 spark.gameObject.SetActive(false);sparks.Add(spark);
             }
             var info=Box(factory,8,8,w-16,44,new Color32(12,20,29,235));
             count=Label(info,"",10,2,(w-36)*.48f,40,16,Muted,TextAnchor.MiddleLeft,FontStyle.Bold);
             rate=Label(info,"",10+(w-36)*.48f,2,(w-36)*.52f,40,15,Mint,TextAnchor.MiddleRight,FontStyle.Bold);
-            pickup=Label(factory,"",8,50,w-16,45,32,Gold,TextAnchor.MiddleCenter,FontStyle.Bold);
+            pickup=Label(factory,rewardAge<.27f&&shownReward>0?"+$"+FactoryBalance.Format(shownReward):"",8,50,w-16,45,32,Gold,TextAnchor.MiddleCenter,FontStyle.Bold);
             status=Label(factory,"",12,h-92,w-24,23,14,Muted,TextAnchor.MiddleCenter,FontStyle.Bold);
             float buyW=Mathf.Min(w-26,370);
             buyButton=MakeButton(factory,"ADD ORE",(w-buyW)/2,h-64,buyW,54,Gold,AddOre,22,Ink);
+            InstallBuyPulse(buyButton);
         }
 
         void DrawSurface(Vector2 a,Vector2 b,float thickness,bool belt)
@@ -295,6 +297,47 @@ namespace OrePress
             return button;
         }
 
+        // Only presentation changes: standard Button.onClick still decides when the
+        // purchase is committed. Pointer-down gives instant feedback even while the
+        // release will later perform a synchronous save.
+        void InstallBuyPulse(Button button)
+        {
+            buyPressed=false;
+            var hitbox=button.GetComponent<RectTransform>();
+            var original=button.GetComponent<Image>();
+            var label=button.GetComponentInChildren<Text>();
+            // Scale only the visible child. The original clickable rectangle stays
+            // exactly the same size even when a finger touches its outer edge.
+            buyPulse=Box(hitbox,0,0,hitbox.sizeDelta.x,hitbox.sizeDelta.y,original.color);
+            buyPulse.anchorMin=Vector2.zero;buyPulse.anchorMax=Vector2.one;
+            buyPulse.pivot=new Vector2(.5f,.5f);buyPulse.offsetMin=buyPulse.offsetMax=Vector2.zero;
+            label.rectTransform.SetParent(buyPulse,false);
+            var visual=buyPulse.GetComponent<Image>();
+            original.color=new Color(1,1,1,0);original.raycastTarget=true;
+            original.canvasRenderer.cullTransparentMesh=false;
+            button.targetGraphic=visual;
+            var colors=button.colors;colors.fadeDuration=.025f;button.colors=colors;
+            var trigger=button.gameObject.AddComponent<EventTrigger>();
+            var down=new EventTrigger.Entry{eventID=EventTriggerType.PointerDown};
+            down.callback.AddListener(data=>{
+                if(!button.IsInteractable())return;
+                if(data is PointerEventData pointer&&pointer.button!=PointerEventData.InputButton.Left)return;
+                buyPressed=true;buyPulse.localScale=new Vector3(.965f,.935f,1);
+            });
+            var up=new EventTrigger.Entry{eventID=EventTriggerType.PointerUp};
+            up.callback.AddListener(_=>buyPressed=false);
+            var exit=new EventTrigger.Entry{eventID=EventTriggerType.PointerExit};
+            exit.callback.AddListener(_=>buyPressed=false);
+            trigger.triggers.Add(down);trigger.triggers.Add(up);trigger.triggers.Add(exit);
+        }
+        void UpdateBuyPulse()
+        {
+            if(buyPulse==null||buyButton==null)return;
+            if(!buyButton.IsInteractable()||settings||paused||!focused)buyPressed=false;
+            Vector3 target=buyPressed?new Vector3(.965f,.935f,1):Vector3.one;
+            buyPulse.localScale=Vector3.MoveTowards(buyPulse.localScale,target,Time.unscaledDeltaTime*2.9f);
+        }
+
         void Refresh()
         {
             var s=model.State;
@@ -328,7 +371,7 @@ namespace OrePress
                 // Nothing is manufactured from a free feed button. The paid/free
                 // inventory entry and its actual physical ore are one-to-one.
                 if(!line.TryAddOre(0))Debug.LogError("ORE PRESS inventory/spawn mismatch");
-                else if(model.State.sound)audioSource.PlayOneShot(feedSound,.55f);
+                else feedback.PlayAdd(model.State.sound);
             }
             Refresh();RenderPhysics();
         }
@@ -340,20 +383,24 @@ namespace OrePress
             if(!line.TryMerge(tier))Debug.LogError("ORE PRESS inventory/merge mismatch");
             mergeAge=0;Refresh();RenderPhysics();
         }
-        void OnOreCrushed(FactoryPhysics.CrushEvent hit)
+        void OnOreCrushed(FactoryPhysics.PressImpact impact)
         {
-            // One physical ore may pay again on a later stroke, never twice on this one.
-            long earned=model.CreditCrush(hit.Tier);
-            bool newStroke=lastRewardStroke!=hit.StrokeId;
-            if(newStroke){shownReward=0;lastRewardStroke=hit.StrokeId;lastCrushPosition=hit.Position;}
-            else lastCrushPosition=Vector2.Lerp(lastCrushPosition,hit.Position,.25f);
-            shownReward+=earned;rewardAge=0;incomeDirty=true;
-            if(newStroke&&model.State.sound)audioSource.PlayOneShot(crushSound,.72f);
+            // All ores in the footprint have already been marked for this exact
+            // physical stroke. Apply one total, one popup, and one exclusive sound.
+            if(!feedback.Apply(impact,model))return;
+            shownReward=feedback.Total;lastCrushPosition=feedback.Position;
+            rewardAge=0;incomeDirty=true;
+            if(pickup!=null)
+            {
+                pickup.text=shownReward>0?"+$"+FactoryBalance.Format(shownReward):"";
+                pickup.color=Gold;
+            }
         }
         void Update()
         {
             if(model==null||art==null||line==null)return;
             Fit();
+            UpdateBuyPulse();
             if(root==null||paused||!focused||settings||!model.State.started)return;
             float dt=Mathf.Min(.1f,Time.unscaledDeltaTime);
             rewardAge+=dt;mergeAge+=dt;incomeSaveAge+=dt;
@@ -361,7 +408,6 @@ namespace OrePress
             if(incomeDirty)
             {
                 incomeDirty=false;
-                pickup.text="+$"+FactoryBalance.Format(shownReward);
                 savePending=true;Refresh();
             }
             // Batch frequent press income saves; purchases and app pause/quit still
@@ -393,43 +439,27 @@ namespace OrePress
                 parent.localScale=new Vector3(1,squash,1);
                 image.rectTransform.localRotation=Quaternion.Euler(0,0,body.Rotation);
             }
-            float fade=Mathf.Clamp01(1-rewardAge/.45f);
+            float fade=Mathf.Clamp01(1-rewardAge/.105f);
             float impactX=frameX+lastCrushPosition.x*fx,impactY=frameY+lastCrushPosition.y*fy;
             for(int i=0;i<sparks.Count;i++)
             {
                 Image spark=sparks[i];spark.gameObject.SetActive(fade>0);
                 if(fade<=0)continue;
                 float angle=(i/(float)sparks.Count)*Mathf.PI*2;
-                float dist=(3+rewardAge*67)*fy;
+                float dist=(2+rewardAge*54)*fy;
                 spark.rectTransform.anchoredPosition=new Vector2(impactX+Mathf.Cos(angle)*dist,-(impactY+Mathf.Sin(angle)*dist));
-                var color=i%3==0?Gold:Mint;color.a=fade;spark.color=color;
+                var color=i%2==0?Gold:Steel;color.a=fade;spark.color=color;
             }
-            pickup.color=new Color(Gold.r,Gold.g,Gold.b,Mathf.Clamp01(1-rewardAge/.75f));
-            pickup.rectTransform.anchoredPosition=new Vector2(8,-Mathf.Max(50,impactY-64-rewardAge*48));
-            status.text=mergeAge<1?"ORE MERGED!":!model.State.started?"ADD YOUR FIRST ORE":rewardAge<.18f?"CRUSH!":line.IsPressing?"PRESSING":model.OreCount>=FactoryBalance.MaxOre?"MAX ORES":!line.CanAdd?"INLET BUSY":"";
+            // Existing single reward label: full stroke total is already assigned.
+            // Hold it readable for the first beat, then fade before the next fast hit.
+            float textFade=1-Mathf.Clamp01((rewardAge-.12f)/.15f);
+            pickup.color=new Color(Gold.r,Gold.g,Gold.b,textFade);
+            pickup.rectTransform.anchoredPosition=new Vector2(8,-Mathf.Max(50,impactY-58-Mathf.Min(rewardAge,.27f)*52));
+            if(textFade<=0)pickup.text="";
+            status.text=mergeAge<1?"ORE MERGED!":!model.State.started?"ADD YOUR FIRST ORE":line.IsPressing?"PRESSING":model.OreCount>=FactoryBalance.MaxOre?"MAX ORES":!line.CanAdd?"INLET BUSY":"";
             // Real contact causes a brief metallic flash, without moving the collision geometry.
-            ram.GetComponent<Image>().color=rewardAge<.075f?new Color(1f,.86f,.53f,1f):Color.white;
+            ram.GetComponent<Image>().color=rewardAge<.045f?new Color(1f,.91f,.72f,1f):Color.white;
         }
-        static AudioClip MakeSound(bool crush)
-        {
-            // Short original synthesized metal/stone sound, not sourced from another game.
-            const int sampleRate=22050;float duration=crush ? .24f : .075f;
-            var samples=new float[Mathf.CeilToInt(sampleRate*duration)];
-            var random=new System.Random(crush?819:218);
-            for(int i=0;i<samples.Length;i++)
-            {
-                float t=i/(float)sampleRate;
-                float noise=(float)(random.NextDouble()*2-1);
-                float thud=Mathf.Sin(2*Mathf.PI*(crush?91:280)*t)*Mathf.Exp(-t*(crush?25:65));
-                float ring=(Mathf.Sin(2*Mathf.PI*719*t)+.46f*Mathf.Sin(2*Mathf.PI*1469*t))*Mathf.Exp(-t*(crush?23:80));
-                float ct=Mathf.Max(0,t-.023f);
-                float coin=crush && t>=.023f ? .31f*(Mathf.Sin(2*Mathf.PI*1318*ct)+.55f*Mathf.Sin(2*Mathf.PI*1976*ct))*Mathf.Exp(-ct*17):0;
-                samples[i]=Mathf.Clamp(coin+(crush ? .52f : .15f)*thud+.18f*ring+.24f*noise*Mathf.Exp(-t*98),-1,1);
-            }
-            var clip=AudioClip.Create(crush?"Original hydraulic impact":"Original ore feed",samples.Length,1,sampleRate,false);
-            clip.SetData(samples,0);return clip;
-        }
-
         bool Persist()
         {
             if(save==null||model==null)return false;bool ok=save.Save(model.State);
@@ -452,7 +482,7 @@ namespace OrePress
             if(settings)return;var panel=Popup("SETTINGS");
             Button sound=null,vibration=null;float w=popupWidth-48;
             sound=MakeButton(panel,model.State.sound?"SOUND: ON":"SOUND: OFF",24,90,w,52,Dark,()=>{
-                model.State.sound=!model.State.sound;sound.GetComponentInChildren<Text>().text=model.State.sound?"SOUND: ON":"SOUND: OFF";Persist();});
+                model.State.sound=!model.State.sound;if(!model.State.sound)feedback?.Stop();sound.GetComponentInChildren<Text>().text=model.State.sound?"SOUND: ON":"SOUND: OFF";Persist();});
             vibration=MakeButton(panel,model.State.vibration?"VIBRATION: ON":"VIBRATION: OFF",24,153,w,52,Dark,()=>{
                 model.State.vibration=!model.State.vibration;vibration.GetComponentInChildren<Text>().text=model.State.vibration?"VIBRATION: ON":"VIBRATION: OFF";Persist();});
             var note=Label(panel,"",20,417,popupWidth-40,55,16,Muted,TextAnchor.MiddleCenter);
@@ -468,15 +498,14 @@ namespace OrePress
             Label(panel,"PICKAXE: "+FactoryBalance.Format(model.State.pickaxe)+"    KEY: "+FactoryBalance.Format(model.State.keys),24,288,popupWidth-48,65,20,Gold,TextAnchor.MiddleCenter);
             MakeButton(panel,"HOME",24,493,popupWidth-48,65,Mint,ClosePopup,21,Ink);
         }
-        void OnApplicationPause(bool value){paused=value;if(value)Persist();}
-        void OnApplicationFocus(bool value){focused=value;if(!value)Persist();}
+        void OnApplicationPause(bool value){paused=value;if(value){buyPressed=false;feedback?.Stop();Persist();}}
+        void OnApplicationFocus(bool value){focused=value;if(!value){buyPressed=false;feedback?.Stop();Persist();}}
         void OnApplicationQuit(){Persist();}
         void OnDestroy()
         {
             if(line!=null){line.Crushed-=OnOreCrushed;line.Dispose();}
             art?.Dispose();
-            if(feedSound!=null)Destroy(feedSound);
-            if(crushSound!=null)Destroy(crushSound);
+            feedback?.Dispose();
         }
     }
 }

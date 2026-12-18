@@ -1,0 +1,105 @@
+using System;
+using UnityEngine;
+using OrePress.Domain;
+using OrePress.Physics;
+
+namespace OrePress.Presentation
+{
+    // One batch -> one credited total, one visual notification and one monophonic
+    // sound. The coin is a quiet tail within the same original press clip.
+    public sealed class PressFeedback : IDisposable
+    {
+        public const int SampleRate=24000;
+        public const float StrikeDuration=.185f;
+        public const float CoinAmplitude=.035f;
+        public const float PressAmplitude=.64f;
+        readonly AudioSource source;
+        readonly AudioClip strikeClip, addClip;
+        public int LastStrokeId {get;private set;}=-1;
+        public int AcceptedStrikes {get;private set;}
+        public int StrikePlays {get;private set;}
+        public long Total {get;private set;}
+        public Vector2 Position {get;private set;}
+        public AudioClip StrikeClip=>strikeClip;
+
+        public PressFeedback(AudioSource audio)
+        {
+            source=audio!=null?audio:throw new ArgumentNullException(nameof(audio));
+            source.playOnAwake=false;source.loop=false;source.spatialBlend=0;
+            strikeClip=CreateClip("ORE Press - thump and quiet coin",true);
+            addClip=CreateClip("ORE Press - ore placement",false);
+        }
+        public bool Apply(FactoryPhysics.PressImpact impact,FactoryModel model)
+        {
+            if(impact==null||model==null||impact.Hits.Count==0||impact.StrokeId<=LastStrokeId)return false;
+            // Commit once before notifying/playing; duplicate event delivery cannot
+            // pay or play again. The model still owns each ore's balance calculation.
+            LastStrokeId=impact.StrokeId;AcceptedStrikes++;
+            long before=model.State.cash;
+            foreach(var hit in impact.Hits)model.CreditCrush(hit.Tier);
+            Total=model.State.cash-before;
+            Position=impact.Position;
+            if(model.State.sound){PlayExclusive(strikeClip,.9f);StrikePlays++;}
+            return true;
+        }
+        public void PlayAdd(bool sound)
+        {
+            // The press has priority. A successful placement gets a quiet click only
+            // if the channel is free; it cannot interrupt a strike or add another voice.
+            if(sound&&source!=null&&!source.isPlaying)PlayExclusive(addClip,.48f);
+        }
+        void PlayExclusive(AudioClip clip,float volume)
+        {
+            if(source==null)return;
+            source.Stop();
+            source.clip=clip;source.volume=volume;source.pitch=1;source.loop=false;
+            source.Play();
+        }
+        public void Stop(){if(source!=null)source.Stop();}
+        static AudioClip CreateClip(string name,bool strike)
+        {
+            float[] samples=BuildSamples(strike);
+            var clip=AudioClip.Create(name,samples.Length,1,SampleRate,false);
+            clip.SetData(samples,0);return clip;
+        }
+        // Original synthesis. A low falling-frequency thump and a short steel snap
+        // dominate. The coin tail is about 19 dB below its former .31 coefficient
+        // and is baked in once; no separate overlapping coin AudioSource exists.
+        public static float[] BuildSamples(bool strike)
+        {
+            float duration=strike?StrikeDuration:.052f;
+            var samples=new float[Mathf.CeilToInt(SampleRate*duration)];
+            var random=new System.Random(strike?819:218);
+            float tau=2*Mathf.PI;
+            for(int i=0;i<samples.Length;i++)
+            {
+                float t=i/(float)SampleRate;
+                float noise=(float)(random.NextDouble()*2-1);
+                float fade=Mathf.Clamp01(t/.0015f)*Mathf.Clamp01((duration-t)/.012f);
+                float value;
+                if(strike)
+                {
+                    float phase=tau*(65*t+58*(1-Mathf.Exp(-t*37))/37);
+                    float thump=PressAmplitude*Mathf.Sin(phase)*Mathf.Exp(-t*34);
+                    float steel=.15f*Mathf.Sin(tau*421*t)*Mathf.Exp(-t*60)
+                        +.065f*Mathf.Sin(tau*947*t)*Mathf.Exp(-t*82)
+                        +.19f*noise*Mathf.Exp(-t*155);
+                    float c=t-.021f;
+                    float coin=c>=0?CoinAmplitude*(Mathf.Sin(tau*1510*c)+.48f*Mathf.Sin(tau*2180*c))
+                        *Mathf.Clamp01(c/.003f)*Mathf.Exp(-c*34):0;
+                    value=thump+steel+coin;
+                }
+                else
+                    value=.22f*Mathf.Sin(tau*230*t)*Mathf.Exp(-t*82)+.07f*noise*Mathf.Exp(-t*155);
+                samples[i]=Mathf.Clamp(value*fade,-.96f,.96f);
+            }
+            return samples;
+        }
+        public void Dispose()
+        {
+            Stop();if(source!=null&&(source.clip==strikeClip||source.clip==addClip))source.clip=null;
+            if(strikeClip!=null)UnityEngine.Object.Destroy(strikeClip);
+            if(addClip!=null)UnityEngine.Object.Destroy(addClip);
+        }
+    }
+}
