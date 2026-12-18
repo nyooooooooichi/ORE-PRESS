@@ -10,233 +10,285 @@ using OrePress.Domain;
 
 namespace OrePress
 {
-    // Development-only vertical slice: no asset placement is needed to test the first factory loop.
+    // Development preview. The same state and balance are shared across portrait and wide layouts.
     public sealed class FactoryPreview : MonoBehaviour
     {
-        static readonly Color Ink = new Color32(13, 19, 26, 255);
-        static readonly Color Frame = new Color32(33, 47, 57, 255);
-        static readonly Color Dark = new Color32(20, 30, 38, 255);
-        static readonly Color Steel = new Color32(87, 108, 114, 255);
-        static readonly Color TextColor = new Color32(235, 244, 234, 255);
-        static readonly Color Muted = new Color32(156, 179, 181, 255);
-        static readonly Color Gold = new Color32(250, 191, 69, 255);
-        static readonly Color Mint = new Color32(81, 217, 166, 255);
+        static readonly Color Ink = new Color32(12,18,27,255);
+        static readonly Color Dark = new Color32(20,31,44,255);
+        static readonly Color Panel = new Color32(34,49,64,255);
+        static readonly Color Edge = new Color32(61,83,101,255);
+        static readonly Color TextColor = new Color32(237,244,240,255);
+        static readonly Color Muted = new Color32(159,181,195,255);
+        static readonly Color Gold = new Color32(250,192,74,255);
+        static readonly Color Mint = new Color32(99,224,182,255);
+        static readonly Color Steel = new Color32(119,151,163,255);
         readonly List<Image> ores = new List<Image>();
         readonly List<int> visibleTiers = new List<int>();
         readonly List<RectTransform> beltMarks = new List<RectTransform>();
-        readonly Dictionary<int, Sprite> oreSprites = new Dictionary<int, Sprite>();
+        readonly List<Image> sparks = new List<Image>();
         FactoryModel model;
         FactorySave save;
+        FactoryArt art;
         Font font;
-        RectTransform root, factory, ram, progress, overlay, tutorial;
+        RectTransform canvasRoot, root, factory, ram, shaft, progress, overlay;
         Text cash, stage, stageProgress, rate, count, pickup, status, buyLabel, mergeLabel, speedLabel, shopLabel, evolutionLabel, saveWarning;
         Button buyButton, mergeButton, speedButton, shopButton, evolutionButton;
-        float rewardAge = 10, mergeAge = 10;
-        bool paused, focused = true, settings;
+        float rewardAge=10, mergeAge=10, rootWidth, rootHeight, popupWidth;
+        float frameX,frameY,frameScaleX,frameScaleY,beltY,progressWidth,factoryWidth;
+        bool paused,focused=true,settings;
         Vector2 lastSize;
         Rect lastSafe;
-        int lastOreCount = -1;
+        int lastOreCount;
+        string modal = "";
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Spawn()
         {
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
             if (SceneManager.GetActiveScene().name != "SampleScene" || FindFirstObjectByType<FactoryPreview>() != null) return;
-            var root = new GameObject("ORE PRESS - Development Preview");
-            root.AddComponent<FactoryPreview>();
+            new GameObject("ORE PRESS - Development Preview").AddComponent<FactoryPreview>();
 #endif
         }
-
         void Start()
         {
-            if (Application.isMobilePlatform) Screen.orientation = ScreenOrientation.Portrait;
-            font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-            save = new FactorySave(Path.Combine(Application.persistentDataPath, "factory-preview-v1"));
-            model = new FactoryModel(save.Load());
-            if (EventSystem.current == null)
+            if(Application.isMobilePlatform)Screen.orientation=ScreenOrientation.Portrait;
+            font=Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            save=new FactorySave(Path.Combine(Application.persistentDataPath,"factory-preview-v1"));
+            model=new FactoryModel(save.Load());
+            art=new FactoryArt();
+            if(EventSystem.current==null)
             {
-                var ev = new GameObject("ORE PRESS Input", typeof(EventSystem), typeof(InputSystemUIInputModule));
+                var ev=new GameObject("ORE PRESS Input",typeof(EventSystem),typeof(InputSystemUIInputModule));
                 ev.GetComponent<InputSystemUIInputModule>().AssignDefaultActions();
             }
-            Build();
-            Refresh();
-        }
-
-        void Build()
-        {
-            var canvasObject = new GameObject("Factory Canvas", typeof(RectTransform), typeof(Canvas), typeof(GraphicRaycaster));
-            canvasObject.transform.SetParent(transform, false);
-            var canvas = canvasObject.GetComponent<Canvas>();
-            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            canvas.sortingOrder = 20;
-            var baseRect = canvasObject.GetComponent<RectTransform>();
-            var fill = new GameObject("Background", typeof(RectTransform), typeof(Image));
-            fill.transform.SetParent(baseRect, false);
-            var fillRect = fill.GetComponent<RectTransform>();
-            fillRect.anchorMin = Vector2.zero; fillRect.anchorMax = Vector2.one; fillRect.offsetMin = fillRect.offsetMax = Vector2.zero;
-            fill.GetComponent<Image>().color = Ink;
-            root = new GameObject("Portrait Content", typeof(RectTransform)).GetComponent<RectTransform>();
-            root.SetParent(baseRect, false); root.anchorMin = root.anchorMax = new Vector2(.5f, .5f);
-            root.pivot = new Vector2(.5f, .5f); root.sizeDelta = new Vector2(540, 960);
-
-            Label(root,"ORE PRESS",18,10,365,43,33,TextColor,TextAnchor.MiddleLeft,FontStyle.Bold);
-            MakeButton(root,"SETTINGS",404,15,118,35,Frame,()=>ShowSettings(),13);
-            Label(root,"CASH",18,65,130,22,16,Muted);
-            cash = Label(root,"$0",18,85,290,45,37,Gold,TextAnchor.MiddleLeft,FontStyle.Bold);
-            count = Label(root,"",286,75,236,24,15,Muted,TextAnchor.MiddleRight);
-            rate = Label(root,"",286,98,236,28,21,Mint,TextAnchor.MiddleRight,FontStyle.Bold);
-            Box(root,12,140,516,67,Frame);
-            stage = Label(root,"STAGE 1",24,147,230,27,19,TextColor,TextAnchor.MiddleLeft,FontStyle.Bold);
-            stageProgress = Label(root,"",260,147,254,27,17,TextColor,TextAnchor.MiddleRight);
-            Box(root,24,179,492,17,Ink);
-            progress = Box(root,24,179,0,17,Mint);
-
-            factory = Box(root,12,218,516,371,Dark);
-            Label(factory,"CRUSHING LINE",14,8,350,30,16,Muted,TextAnchor.MiddleLeft,FontStyle.Bold);
-            // Original pixel-inspired steel structure, composed of crisp rectangles.
-            Box(factory,25,47,466,285,Frame);
-            Box(factory,38,58,440,256,Ink);
-            Box(factory,57,68,23,249,Steel); Box(factory,436,68,23,249,Steel);
-            Box(factory,45,60,426,45,Steel); Box(factory,45,60,426,7,new Color32(133,152,150,255));
-            for (int i=0;i<9;i++) Box(factory,65+i*43,80,18,9,i%2==0?Gold:Ink);
-            Box(factory,242,105,32,137,Steel);
-            ram = Box(factory,90,105,336,35,new Color32(109,132,138,255));
-            Box(ram,0,0,336,6,new Color32(177,195,190,255)); Box(ram,0,29,336,6,Gold);
-            Box(factory,79,285,358,15,Steel);
-            Box(factory,64,300,388,27,Ink);
-            Box(factory,64,300,388,6,Steel); Box(factory,64,321,388,6,Steel);
-            for (int i=0;i<14;i++) beltMarks.Add(Box(factory,69+i*27,308,11,10,Steel));
-            for (int i=0;i<4;i++) { Box(factory,36,121+i*46,8,8,Gold); Box(factory,472,121+i*46,8,8,Gold); }
-            pickup = Label(factory,"",70,40,376,42,29,Mint,TextAnchor.MiddleCenter,FontStyle.Bold);
-            status = Label(factory,"",22,332,472,29,16,Muted,TextAnchor.MiddleCenter);
-            // The sprites are inserted above the machine base but beneath the reward text.
-            for (int i=0;i<FactoryBalance.MaxOre;i++)
-            {
-                var image = Box(factory,100,180,40,40,Color.white).GetComponent<Image>();
-                image.raycastTarget = false; image.preserveAspect = true; image.gameObject.SetActive(false);
-                image.transform.SetSiblingIndex(pickup.transform.GetSiblingIndex());
-                ores.Add(image);
-            }
-            Label(root,"UPGRADES",18,598,340,27,18,TextColor,TextAnchor.MiddleLeft,FontStyle.Bold);
-            buyButton = UpgradeRow(root,"ADD ORE", "Increase output", 635,()=>{if(model.Buy()){Persist();Refresh();}});
-            buyLabel = (Text)buyButton.GetComponentInChildren<Text>();
-            mergeButton = UpgradeRow(root,"MERGE ORE","Combine two matching ores",712,()=>{if(model.Merge()){mergeAge=0;Persist();Refresh();}});
-            mergeLabel = (Text)mergeButton.GetComponentInChildren<Text>();
-            speedButton = UpgradeRow(root,"PRESS SPEED","Shorten each press cycle",789,()=>{if(model.UpgradeSpeed()){Persist();Refresh();}});
-            speedLabel = (Text)speedButton.GetComponentInChildren<Text>();
-            saveWarning = Label(root,"",18,866,505,20,13,Gold);
-            shopButton=MakeButton(root,"SHOP",12,898,162,50,Frame,()=>ShowPreviewNotice("SHOP"));
-            shopLabel=shopButton.GetComponentInChildren<Text>();
-            MakeButton(root,"HOME",189,895,162,56,Mint,()=>{},19,Ink);
-            evolutionButton=MakeButton(root,"EVOLUTION",366,898,162,50,Frame,()=>ShowPreviewNotice("EVOLUTION"));
-            evolutionLabel=evolutionButton.GetComponentInChildren<Text>();
-            if (!model.State.started) ShowTutorial();
+            var canvasObject=new GameObject("Factory Canvas",typeof(RectTransform),typeof(Canvas),typeof(GraphicRaycaster));
+            canvasObject.transform.SetParent(transform,false);
+            var canvas=canvasObject.GetComponent<Canvas>();
+            canvas.renderMode=RenderMode.ScreenSpaceOverlay; canvas.sortingOrder=20;
+            canvasRoot=canvasObject.GetComponent<RectTransform>();
+            var backdrop=new GameObject("Screen Background",typeof(RectTransform),typeof(Image));
+            backdrop.transform.SetParent(canvasRoot,false);
+            var rect=backdrop.GetComponent<RectTransform>();
+            rect.anchorMin=Vector2.zero;rect.anchorMax=Vector2.one;rect.offsetMin=rect.offsetMax=Vector2.zero;
+            backdrop.GetComponent<Image>().color=Ink;backdrop.GetComponent<Image>().raycastTarget=false;
             Fit();
         }
 
-        Button UpgradeRow(RectTransform value,string title,string subtitle,int y,Action command)
+        void Fit()
         {
-            var panel = Box(value,12,y,516,69,Frame);
-            Label(panel,title,14,7,284,30,19,TextColor,TextAnchor.MiddleLeft,FontStyle.Bold);
-            Label(panel,subtitle,14,35,284,24,14,Muted);
-            return MakeButton(panel,"",312,9,190,51,Mint,command,19,Ink);
+            if(canvasRoot==null)return;
+            Rect safe=Screen.safeArea;Vector2 size=new Vector2(Screen.width,Screen.height);
+            if(safe.width<1||safe.height<1)return;
+            if(root!=null&&size==lastSize&&safe==lastSafe)return;
+            lastSize=size;lastSafe=safe;
+            bool wide=safe.width/safe.height>=1.12f;
+            // Use all usable pixels, not a narrow fixed aspect frame. Keep portrait mobile and
+            // a separate responsive wide preview (e.g. the Unity Editor's Free Aspect view).
+            float scale=wide?Mathf.Min(safe.width/960f,safe.height/620f):Mathf.Min(safe.width/540f,safe.height/840f);
+            rootWidth=safe.width/scale;rootHeight=safe.height/scale;
+            string oldModal=modal;
+            if(root!=null){root.gameObject.SetActive(false);Destroy(root.gameObject);}
+            overlay=null;settings=false;modal="";
+            ores.Clear();visibleTiers.Clear();beltMarks.Clear();sparks.Clear();
+            root=new GameObject("Responsive Content",typeof(RectTransform)).GetComponent<RectTransform>();
+            root.SetParent(canvasRoot,false);root.anchorMin=root.anchorMax=new Vector2(.5f,.5f);
+            root.pivot=new Vector2(.5f,.5f);root.sizeDelta=new Vector2(rootWidth,rootHeight);
+            root.localScale=new Vector3(scale,scale,1);root.anchoredPosition=safe.center-size/2f;
+            BuildLayout(wide);
+            Refresh();
+            Animate();
+            if(!model.State.started)ShowTutorial();
+            else if(oldModal=="SETTINGS")ShowSettings();
+            else if(oldModal=="SHOP"||oldModal=="EVOLUTION")ShowPreviewNotice(oldModal);
+        }
+
+        void BuildLayout(bool wide)
+        {
+            float w=rootWidth,h=rootHeight;
+            const float margin=12,header=122,navH=62,gap=10;
+            float navY=h-navH-margin;
+            BuildHeader(w);
+            if(wide)
+            {
+                float sidebar=Mathf.Clamp(w*.29f,285,390);
+                float workWidth=w-sidebar-3*margin;
+                BuildFactory(margin,header,workWidth,navY-header-gap);
+                float sx=margin+workWidth+margin;
+                Box(root,sx,header,sidebar,navY-header-gap,Dark);
+                Label(root,"UPGRADES",sx+12,header+8,sidebar-24,26,18,Muted,TextAnchor.MiddleLeft,FontStyle.Bold);
+                float rowH=(navY-header-67)/3;
+                buyButton=UpgradeCard(sx+8,header+40,sidebar-16,rowH,"ore0","ADD ORE","Increase output",()=>{if(model.Buy()){Persist();Refresh();}});
+                mergeButton=UpgradeCard(sx+8,header+40+rowH+4,sidebar-16,rowH,"merge","MERGE ORE","Combine matching ores",()=>{if(model.Merge()){mergeAge=0;Persist();Refresh();}});
+                speedButton=UpgradeCard(sx+8,header+40+(rowH+4)*2,sidebar-16,rowH,"speed","PRESS SPEED","Faster press cycles",()=>{if(model.UpgradeSpeed()){Persist();Refresh();}});
+            }
+            else
+            {
+                const float upgradesHeight=112;
+                float upgradesY=navY-gap-upgradesHeight;
+                BuildFactory(margin,header,w-2*margin,upgradesY-header-gap);
+                float card=(w-2*margin-2*gap)/3;
+                buyButton=UpgradeCard(margin,upgradesY,card,upgradesHeight,"ore0","ADD ORE","More ore",()=>{if(model.Buy()){Persist();Refresh();}});
+                mergeButton=UpgradeCard(margin+card+gap,upgradesY,card,upgradesHeight,"merge","MERGE","Match 2 ores",()=>{if(model.Merge()){mergeAge=0;Persist();Refresh();}});
+                speedButton=UpgradeCard(margin+(card+gap)*2,upgradesY,card,upgradesHeight,"speed","PRESS SPEED","Faster cycles",()=>{if(model.UpgradeSpeed()){Persist();Refresh();}});
+            }
+            buyLabel=buyButton.GetComponentInChildren<Text>();
+            mergeLabel=mergeButton.GetComponentInChildren<Text>();
+            speedLabel=speedButton.GetComponentInChildren<Text>();
+            float navW=(w-2*margin-2*gap)/3;
+            shopButton=NavButton("shop","SHOP",margin,navY,navW,navH,false,()=>ShowPreviewNotice("SHOP"));
+            shopLabel=shopButton.GetComponentInChildren<Text>();
+            NavButton("home","HOME",margin+navW+gap,navY,navW,navH,true,null);
+            evolutionButton=NavButton("evolution","EVOLUTION",margin+2*(navW+gap),navY,navW,navH,false,()=>ShowPreviewNotice("EVOLUTION"));
+            evolutionLabel=evolutionButton.GetComponentInChildren<Text>();
+            saveWarning=Label(root,"",margin,h-12,w-2*margin,12,11,Gold);
+        }
+
+        void BuildHeader(float w)
+        {
+            Label(root,"ORE PRESS",14,7,w-87,36,29,TextColor,TextAnchor.MiddleLeft,FontStyle.Bold);
+            var gear=MakeButton(root,"",w-60,7,48,36,Panel,ShowSettings);
+            Art(gear.GetComponent<RectTransform>(),"gear",12,6,24,24);
+            float left=(w-36)*.48f,right=w-36-left;
+            var money=Box(root,12,48,left,64,Panel);
+            Box(money,0,0,left,3,Gold);
+            Label(money,"CASH",10,5,left-20,19,14,Muted,TextAnchor.MiddleLeft,FontStyle.Bold);
+            cash=Label(money,"$0",10,23,left-20,35,29,Gold,TextAnchor.MiddleLeft,FontStyle.Bold);
+            var goal=Box(root,24+left,48,right,64,Panel);
+            stage=Label(goal,"STAGE 1",10,5,right-20,20,16,TextColor,TextAnchor.MiddleLeft,FontStyle.Bold);
+            stageProgress=Label(goal,"$0 / $15K",10,25,right-20,19,14,Muted,TextAnchor.MiddleLeft);
+            progressWidth=right-20;
+            Box(goal,10,48,progressWidth,7,Ink);
+            progress=Box(goal,10,48,0,7,Mint);
+        }
+
+        void BuildFactory(float x,float y,float w,float h)
+        {
+            factoryWidth=w;
+            factory=Box(root,x,y,w,h,Dark);
+            Art(factory,"room",2,2,w-4,h-4);
+            Box(factory,0,0,w,2,Edge);Box(factory,0,h-2,w,2,Edge);
+            Box(factory,0,0,2,h,Edge);Box(factory,w-2,0,2,h,Edge);
+            // Keep the mechanical scene large while reserving a small, legible operational HUD.
+            float fy=Mathf.Min((w-28)/224f,(h-84)/249f);
+            float fx=Mathf.Min((w-28)/224f,fy*(w/h>1.1f?1.42f:1f));
+            frameScaleX=fx;frameScaleY=fy;
+            frameX=(w-224*fx)/2;
+            frameY=Mathf.Max(52+25*fy,(h-224*fy)/2+3);
+            beltY=frameY+192*fy-1;
+            float center=w/2;
+            Art(factory,"hopper",center-48*fx,frameY-25*fy,96*fx,48*fy);
+            // Rod and ore sprites live behind the gantry so clipping looks natural.
+            shaft=Box(factory,center-8*fx,frameY+34*fy,16*fx,12*fy,Steel);
+            Box(shaft,1,0,3*fx,12*fy,new Color32(192,212,207,255));
+            for(int i=0;i<FactoryBalance.MaxOre;i++)
+            {
+                Image image=Art(factory,"ore0",center,frameY+48*fy,24*fx,24*fy);
+                image.gameObject.SetActive(false);ores.Add(image);
+            }
+            ram=Art(factory,"ram",frameX+32*fx,frameY+42*fy,160*fx,32*fy).rectTransform;
+            Art(factory,"frame",frameX,frameY,224*fx,192*fy);
+            Art(factory,"belt",frameX,beltY,224*fx,32*fy);
+            for(int i=0;i<18;i++)beltMarks.Add(Box(factory,frameX+7*fx+i*11.5f*fx,beltY+4*fy,2*fx,7*fy,Steel));
+            for(int i=0;i<12;i++)
+            {
+                var spark=Box(factory,center,frameY+155*fy,4*fy,4*fy,i%3==0?Gold:Mint).GetComponent<Image>();
+                spark.gameObject.SetActive(false);sparks.Add(spark);
+            }
+            // Compact overlays leave the machine and moving resources visible.
+            var info=Box(factory,8,8,w-16,44,new Color32(12,20,29,235));
+            count=Label(info,"",10,2,(w-36)*.5f,40,15,Muted,TextAnchor.MiddleLeft,FontStyle.Bold);
+            rate=Label(info,"",10+(w-36)*.5f,2,(w-36)*.5f,40,18,Mint,TextAnchor.MiddleRight,FontStyle.Bold);
+            pickup=Label(factory,"",8,50,w-16,45,34,Gold,TextAnchor.MiddleCenter,FontStyle.Bold);
+            status=Label(factory,"",8,h-32,w-16,30,14,Muted,TextAnchor.MiddleCenter,FontStyle.Bold);
+        }
+
+        Button UpgradeCard(float x,float y,float w,float h,string icon,string title,string hint,Action action)
+        {
+            var card=Box(root,x,y,w,h,Panel);
+            Box(card,0,0,w,3,Edge);
+            Art(card,icon,9,9,28,28);
+            Label(card,title,42,5,w-48,28,w<170?13:17,TextColor,TextAnchor.MiddleLeft,FontStyle.Bold);
+            Label(card,hint,10,38,w-20,23,13,Muted,TextAnchor.MiddleLeft);
+            return MakeButton(card,"",8,h-43,w-16,35,Mint,action,18,Ink);
+        }
+        Button NavButton(string icon,string title,float x,float y,float w,float h,bool selected,Action action)
+        {
+            var rect=Box(root,x,y,w,h,selected?new Color32(38,77,70,255):Panel);
+            Box(rect,0,0,w,3,selected?Mint:Edge);
+            Art(rect,icon,w/2-13,5,26,26);
+            Label(rect,title,4,33,w-8,24,15,selected?Mint:TextColor,TextAnchor.MiddleCenter,FontStyle.Bold);
+            if(action==null)return null;
+            var button=rect.gameObject.AddComponent<Button>();
+            button.targetGraphic=rect.GetComponent<Image>();button.targetGraphic.raycastTarget=true;
+            var colors=button.colors;colors.disabledColor=new Color(.45f,.51f,.54f,1);button.colors=colors;
+            button.onClick.AddListener(()=>action());
+            return button;
         }
 
         static RectTransform Box(RectTransform parent,float x,float y,float w,float h,Color color)
         {
-            var go = new GameObject("Panel",typeof(RectTransform),typeof(Image));
-            var rect = go.GetComponent<RectTransform>();
-            rect.SetParent(parent,false); rect.anchorMin=rect.anchorMax=new Vector2(0,1); rect.pivot=new Vector2(0,1);
-            rect.anchoredPosition=new Vector2(x,-y); rect.sizeDelta=new Vector2(w,h);
-            var image=go.GetComponent<Image>(); image.color=color; image.raycastTarget=false;
-            return rect;
+            var go=new GameObject("Panel",typeof(RectTransform),typeof(Image));var t=go.GetComponent<RectTransform>();
+            t.SetParent(parent,false);t.anchorMin=t.anchorMax=new Vector2(0,1);t.pivot=new Vector2(0,1);
+            t.anchoredPosition=new Vector2(x,-y);t.sizeDelta=new Vector2(w,h);
+            var image=go.GetComponent<Image>();image.color=color;image.raycastTarget=false;return t;
+        }
+        Image Art(RectTransform parent,string name,float x,float y,float w,float h)
+        {
+            var image=Box(parent,x,y,w,h,Color.white).GetComponent<Image>();
+            image.sprite=art.Get(name);image.raycastTarget=false;return image;
         }
         Text Label(RectTransform parent,string content,float x,float y,float w,float h,int size,Color color,
             TextAnchor anchor=TextAnchor.MiddleLeft,FontStyle style=FontStyle.Normal)
         {
-            var go=new GameObject("Text",typeof(RectTransform),typeof(Text));
-            var rect=go.GetComponent<RectTransform>(); rect.SetParent(parent,false); rect.anchorMin=rect.anchorMax=new Vector2(0,1);
-            rect.pivot=new Vector2(0,1); rect.anchoredPosition=new Vector2(x,-y); rect.sizeDelta=new Vector2(w,h);
-            var t=go.GetComponent<Text>(); t.text=content;t.font=font;t.fontSize=size;t.color=color;t.alignment=anchor;t.fontStyle=style;
-            t.raycastTarget=false; t.horizontalOverflow=HorizontalWrapMode.Wrap; t.verticalOverflow=VerticalWrapMode.Truncate;
-            return t;
+            var go=new GameObject("Text",typeof(RectTransform),typeof(Text));var t=go.GetComponent<RectTransform>();
+            t.SetParent(parent,false);t.anchorMin=t.anchorMax=new Vector2(0,1);t.pivot=new Vector2(0,1);
+            t.anchoredPosition=new Vector2(x,-y);t.sizeDelta=new Vector2(w,h);
+            var label=go.GetComponent<Text>();label.text=content;label.font=font;label.fontSize=size;
+            label.color=color;label.alignment=anchor;label.fontStyle=style;label.raycastTarget=false;
+            label.horizontalOverflow=HorizontalWrapMode.Wrap;label.verticalOverflow=VerticalWrapMode.Truncate;
+            return label;
         }
         Button MakeButton(RectTransform parent,string title,float x,float y,float w,float h,Color color,Action action,int size=18,Color? textColor=null)
         {
-            var rect=Box(parent,x,y,w,h,color); var image=rect.GetComponent<Image>(); image.raycastTarget=true;
+            var rect=Box(parent,x,y,w,h,color);var image=rect.GetComponent<Image>();image.raycastTarget=true;
             var button=rect.gameObject.AddComponent<Button>();button.targetGraphic=image;
-            var colors=button.colors; colors.normalColor=Color.white;colors.highlightedColor=new Color(.92f,.96f,.96f,1);
-            colors.pressedColor=new Color(.7f,.8f,.78f,1);colors.disabledColor=new Color(.37f,.45f,.48f,1);
-            button.colors=colors; button.onClick.AddListener(()=>action());
+            var colors=button.colors;colors.normalColor=Color.white;colors.highlightedColor=new Color(.92f,.96f,.96f,1);
+            colors.pressedColor=new Color(.7f,.8f,.78f,1);colors.disabledColor=new Color(.37f,.45f,.48f,1);button.colors=colors;
+            button.onClick.AddListener(()=>action());
             Label(rect,title,3,1,w-6,h-2,size,textColor??TextColor,TextAnchor.MiddleCenter,FontStyle.Bold);
             return button;
         }
-        void Fit()
-        {
-            if (root==null) return;
-            var safe=Screen.safeArea; var size=new Vector2(Screen.width,Screen.height);
-            if (size==lastSize && safe==lastSafe) return;
-            lastSize=size; lastSafe=safe;
-            float scale=Mathf.Min(safe.width/540f,safe.height/960f);
-            root.localScale=new Vector3(scale,scale,1);
-            root.anchoredPosition=safe.center-size/2f;
-        }
+
         void Refresh()
         {
             var s=model.State;
             cash.text="$"+FactoryBalance.Format(s.cash);
             stage.text=s.stageOneCleared?"STAGE 1 CLEAR":"STAGE 1";
             stageProgress.text="$"+FactoryBalance.Format(Math.Min(s.stageIncome,FactoryBalance.Target(1)))+" / $15K";
-            progress.sizeDelta=new Vector2(492*Mathf.Clamp01((float)s.stageIncome/FactoryBalance.Target(1)),17);
-            count.text="ORE "+FactoryBalance.Format(model.OreCount)+" / "+FactoryBalance.MaxOre;
+            progress.sizeDelta=new Vector2(progressWidth*Mathf.Clamp01((float)s.stageIncome/FactoryBalance.Target(1)),7);
+            count.text="ORE  "+FactoryBalance.Format(model.OreCount)+" / "+FactoryBalance.MaxOre;
             rate.text="$"+FactoryBalance.Format(model.PressValue)+" / PRESS";
             buyLabel.text=model.OreCount>=FactoryBalance.MaxOre?"MAX":"$"+FactoryBalance.Format(model.BuyPrice);
             mergeLabel.text=model.MergeTier<0?"NEED 2":"$"+FactoryBalance.Format(model.MergePrice);
             speedLabel.text=s.speed>=FactoryBalance.MaxSpeed?"MAX":"$"+FactoryBalance.Format(model.SpeedPrice);
             buyButton.interactable=model.CanBuy;mergeButton.interactable=model.CanMerge;speedButton.interactable=model.CanSpeed;
             shopButton.interactable=evolutionButton.interactable=s.stageOneCleared;
-            shopLabel.text=s.stageOneCleared?"SHOP":"SHOP (LOCKED)";
-            evolutionLabel.text=s.stageOneCleared?"EVOLUTION":"EVOLVE (LOCKED)";
-            RebuildOreDisplay();
-        }
-        void RebuildOreDisplay()
-        {
+            shopLabel.text=s.stageOneCleared?"SHOP":"SHOP · LOCKED";
+            evolutionLabel.text=s.stageOneCleared?"EVOLUTION":"EVOLVE · LOCKED";
             visibleTiers.Clear();
-            for(int i=0;i<model.State.ores.Length;i++) for(int j=0;j<model.State.ores[i];j++) visibleTiers.Add(i);
+            for(int i=0;i<s.ores.Length;i++)for(int j=0;j<s.ores[i];j++)visibleTiers.Add(i);
             lastOreCount=visibleTiers.Count;
             for(int i=0;i<ores.Count;i++)
             {
-                bool visible=i<visibleTiers.Count;ores[i].gameObject.SetActive(visible);
-                if(visible) ores[i].sprite=OreSprite(visibleTiers[i]);
+                bool visible=i<lastOreCount;ores[i].gameObject.SetActive(visible);
+                if(visible)ores[i].sprite=art.Get("ore"+visibleTiers[i]);
             }
         }
-        Sprite OreSprite(int tier)
-        {
-            if (oreSprites.TryGetValue(tier,out var sprite)) return sprite;
-            Color32[] colors={new Color32(190,115,82,255),new Color32(154,172,181,255),new Color32(216,182,65,255),
-                new Color32(65,199,150,255),new Color32(62,159,220,255),new Color32(156,97,225,255),
-                new Color32(223,105,139,255),new Color32(92,226,224,255),new Color32(234,223,143,255),new Color32(238,240,239,255)};
-            var baseColor=(Color)colors[tier];
-            string[] shape={"....####....","...######...","..########..",".##########.","############","############","############",".##########.","..########..","...######...","....####....",".....##....."};
-            var tex=new Texture2D(12,12,TextureFormat.RGBA32,false){filterMode=FilterMode.Point,wrapMode=TextureWrapMode.Clamp};
-            for(int y=0;y<12;y++)for(int x=0;x<12;x++)
-            {
-                Color c=Color.clear;
-                if(shape[y][x]=='#')
-                {
-                    bool outline=x==0||x==11||y==0||y==11||shape[y][x-1]==' '||shape[y][x-1]=='.'||shape[y][x+1]=='.'||shape[y-1][x]=='.'||shape[y+1][x]=='.';
-                    c=outline?baseColor*.4f:(x+y<9?Color.Lerp(baseColor,Color.white,.33f):(x>7||y>7?Color.Lerp(baseColor,Ink,.25f):baseColor));c.a=1;
-                }
-                tex.SetPixel(x,11-y,c);
-            }
-            tex.Apply(); sprite=Sprite.Create(tex,new Rect(0,0,12,12),new Vector2(.5f,.5f),12);
-            oreSprites[tier]=sprite;return sprite;
-        }
-
         void Update()
         {
-            if(model==null)return; Fit();
-            if(paused||!focused||settings||!model.State.started)return;
+            if(model==null||art==null)return;
+            Fit();
+            if(root==null||paused||!focused||settings||!model.State.started)return;
             float dt=Mathf.Min(.25f,Time.unscaledDeltaTime);float previous=(float)model.CycleProgress;
             long earned=model.Advance(dt);
             if(earned>0||(float)model.CycleProgress<previous)
@@ -249,78 +301,90 @@ namespace OrePress
         void Animate()
         {
             float p=(float)model.CycleProgress;
-            float press=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.38f,1f,p));
-            ram.anchoredPosition=new Vector2(90,-Mathf.Lerp(105,239,press));
-            float falling=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.02f,.42f,p));
+            float fx=frameScaleX,fy=frameScaleY;
+            float press=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.52f,.94f,p));
+            float ramY=frameY+Mathf.Lerp(43,113,press)*fy;
+            ram.anchoredPosition=new Vector2(frameX+32*fx,-ramY);
+            shaft.sizeDelta=new Vector2(16*fx,Mathf.Max(8*fy,ramY-(frameY+34*fy)));
+            float drop=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.03f,.47f,p));
             int columns=Mathf.Max(1,Mathf.Min(10,lastOreCount));
-            float spriteSize=Mathf.Min(44,324f/columns-4);
+            float oreW=Mathf.Min(30*fx,(152*fx-(columns-1)*3*fx)/columns);
+            float oreH=oreW*fy/fx;
             for(int i=0;i<lastOreCount;i++)
             {
-                int row=i/columns,col=i%columns;float x=258-(columns*spriteSize+(columns-1)*4)/2f+col*(spriteSize+4);
-                float y=Mathf.Lerp(169-row*(spriteSize*.58f),284-spriteSize-row*(spriteSize*.55f),falling);
-                var r=ores[i].rectTransform;r.anchoredPosition=new Vector2(x,-y);
-                r.sizeDelta=new Vector2(spriteSize,spriteSize);r.localScale=Vector3.one*(mergeAge<.32f?1f+.10f*Mathf.Sin(mergeAge/.32f*Mathf.PI):1);
+                int row=i/columns,col=i%columns;
+                int inRow=Mathf.Min(columns,lastOreCount-row*columns);
+                float target=factoryWidth/2-(inRow*oreW+(inRow-1)*3*fx)/2+col*(oreW+3*fx);
+                float start=factoryWidth/2-oreW/2+(col-(inRow-1)/2f)*3*fx;
+                float xx=Mathf.Lerp(start,target,drop);
+                float yy=Mathf.Lerp(frameY+43*fy-row*3*fy,frameY+164*fy-oreH-row*oreH*.73f,drop);
+                var t=ores[i].rectTransform;t.anchoredPosition=new Vector2(xx,-yy);t.sizeDelta=new Vector2(oreW,oreH);
+                float mergePulse=mergeAge<.32f?1+.14f*Mathf.Sin(mergeAge/.32f*Mathf.PI):1;
+                t.localScale=new Vector3(mergePulse,mergePulse*(1-.24f*press),1);
             }
-            for(int i=0;i<beltMarks.Count;i++)beltMarks[i].anchoredPosition=new Vector2(69+(i*27+p*27)%378,-308);
-            pickup.color=new Color(Mint.r,Mint.g,Mint.b,Mathf.Clamp01(1-rewardAge/0.8f));
-            pickup.rectTransform.anchoredPosition=new Vector2(70,-(40-rewardAge*8));
-            status.text=mergeAge<1?"ORE MERGED!":model.State.stageOneCleared?"STAGE 1 COMPLETE • NEXT STAGE IN DEVELOPMENT":"AUTOMATIC PRODUCTION";
+            for(int i=0;i<beltMarks.Count;i++)
+                beltMarks[i].anchoredPosition=new Vector2(frameX+(7+(i*11.5f+p*11.5f)%207)*fx,-(beltY+4*fy));
+            float fade=Mathf.Clamp01(1-rewardAge/.58f);
+            for(int i=0;i<sparks.Count;i++)
+            {
+                Image spark=sparks[i];spark.gameObject.SetActive(fade>0);
+                if(fade<=0)continue;
+                float angle=(i/12f)*Mathf.PI*2;
+                float dist=(10+rewardAge*115)*fy;
+                spark.rectTransform.anchoredPosition=new Vector2(factoryWidth/2+Mathf.Cos(angle)*dist,-(frameY+151*fy+Mathf.Sin(angle)*dist));
+                var color=i%3==0?Gold:Mint;color.a=fade;spark.color=color;
+            }
+            pickup.color=new Color(Gold.r,Gold.g,Gold.b,Mathf.Clamp01(1-rewardAge/.8f));
+            pickup.rectTransform.anchoredPosition=new Vector2(8,-(Mathf.Max(50,frameY+85*fy-rewardAge*48)));
+            status.text=mergeAge<1?"ORE MERGED!":model.State.stageOneCleared?"STAGE 1 COMPLETE • NEXT STAGE IN DEVELOPMENT":"";
         }
 
         void Persist()
         {
-            if(save==null||model==null)return;
-            bool ok=save.Save(model.State);
+            if(save==null||model==null)return;bool ok=save.Save(model.State);
             if(saveWarning!=null)saveWarning.text=ok?"":"SAVE FAILED • CHECK DEVICE STORAGE";
         }
         RectTransform Popup(string title)
         {
-            settings=true;
-            overlay=Box(root,0,0,540,960,new Color(0,0,0,.88f));
-            overlay.GetComponent<Image>().raycastTarget=true;
-            var panel=Box(overlay,35,178,470,594,Frame);
-            Label(panel,title,20,20,430,45,29,Gold,TextAnchor.MiddleCenter,FontStyle.Bold);
+            settings=true;modal=title;
+            overlay=Box(root,0,0,rootWidth,rootHeight,new Color(0,0,0,.85f));overlay.GetComponent<Image>().raycastTarget=true;
+            popupWidth=Mathf.Min(470,rootWidth-30);
+            var panel=Box(overlay,(rootWidth-popupWidth)/2,(rootHeight-594)/2,popupWidth,594,Panel);
+            Box(panel,0,0,popupWidth,4,Gold);Label(panel,title,18,20,popupWidth-36,45,27,Gold,TextAnchor.MiddleCenter,FontStyle.Bold);
             return panel;
         }
-        void ClosePopup()
-        {
-            if(overlay!=null){Destroy(overlay.gameObject);overlay=null;}
-            settings=false;
-        }
+        void ClosePopup(){if(overlay!=null){Destroy(overlay.gameObject);overlay=null;}settings=false;modal="";}
         void ShowTutorial()
         {
-            tutorial=Popup("WELCOME TO ORE PRESS");
-            Label(tutorial,"Start your crushing line with one free ore. Every press earns cash. Buy more ore, merge matching ores and speed up your machine.",25,95,420,220,22,TextColor,TextAnchor.MiddleCenter);
-            MakeButton(tutorial,"CLAIM FREE ORE",25,354,420,70,Mint,()=>{if(model.Start()){Persist();Refresh();} ClosePopup();},22,Ink);
+            var panel=Popup("WELCOME TO ORE PRESS");
+            Art(panel,"ore0",popupWidth/2-52,86,104,104);
+            Label(panel,"Your first ore is free. Every press earns cash. Add ore, merge matching ores and speed up your machine.",24,203,popupWidth-48,158,21,TextColor,TextAnchor.MiddleCenter);
+            MakeButton(panel,"CLAIM FREE ORE",24,399,popupWidth-48,67,Mint,()=>{if(model.Start()){Persist();Refresh();}ClosePopup();},21,Ink);
         }
         void ShowSettings()
         {
             if(settings)return;var panel=Popup("SETTINGS");
-            Button soundButton=null,vibrationButton=null;
-            soundButton=MakeButton(panel,model.State.sound?"SOUND: ON":"SOUND: OFF",24,90,422,52,Dark,()=>{
-                model.State.sound=!model.State.sound;soundButton.GetComponentInChildren<Text>().text=model.State.sound?"SOUND: ON":"SOUND: OFF";Persist();});
-            vibrationButton=MakeButton(panel,model.State.vibration?"VIBRATION: ON":"VIBRATION: OFF",24,153,422,52,Dark,()=>{
-                model.State.vibration=!model.State.vibration;vibrationButton.GetComponentInChildren<Text>().text=model.State.vibration?"VIBRATION: ON":"VIBRATION: OFF";Persist();});
-            var note=Label(panel,"",20,417,430,55,16,Muted,TextAnchor.MiddleCenter);
-            MakeButton(panel,"SUPPORT",24,216,422,52,Dark,()=>note.text="Support is not configured in this development build.");
-            MakeButton(panel,"PRIVACY POLICY",24,279,422,52,Dark,()=>note.text="Privacy policy: available before release.");
-            MakeButton(panel,"RESTORE PURCHASES",24,342,422,52,Dark,()=>note.text="Store purchases are not enabled in this build.");
-            MakeButton(panel,"RESUME",24,493,422,65,Mint,ClosePopup,21,Ink);
+            Button sound=null,vibration=null;float w=popupWidth-48;
+            sound=MakeButton(panel,model.State.sound?"SOUND: ON":"SOUND: OFF",24,90,w,52,Dark,()=>{
+                model.State.sound=!model.State.sound;sound.GetComponentInChildren<Text>().text=model.State.sound?"SOUND: ON":"SOUND: OFF";Persist();});
+            vibration=MakeButton(panel,model.State.vibration?"VIBRATION: ON":"VIBRATION: OFF",24,153,w,52,Dark,()=>{
+                model.State.vibration=!model.State.vibration;vibration.GetComponentInChildren<Text>().text=model.State.vibration?"VIBRATION: ON":"VIBRATION: OFF";Persist();});
+            var note=Label(panel,"",20,417,popupWidth-40,55,16,Muted,TextAnchor.MiddleCenter);
+            MakeButton(panel,"SUPPORT",24,216,w,52,Dark,()=>note.text="Support is not configured in this development build.");
+            MakeButton(panel,"PRIVACY POLICY",24,279,w,52,Dark,()=>note.text="Privacy policy: available before release.");
+            MakeButton(panel,"RESTORE PURCHASES",24,342,w,52,Dark,()=>note.text="Store purchases are not enabled in this build.");
+            MakeButton(panel,"RESUME",24,493,w,65,Mint,ClosePopup,21,Ink);
         }
         void ShowPreviewNotice(string title)
         {
             if(settings)return;var panel=Popup(title);
-            Label(panel,"Unlocked! This screen is in development.",27,112,416,150,24,TextColor,TextAnchor.MiddleCenter);
-            Label(panel,"PICKAXE: "+FactoryBalance.Format(model.State.pickaxe)+"    KEY: "+FactoryBalance.Format(model.State.keys),24,288,422,65,20,Gold,TextAnchor.MiddleCenter);
-            MakeButton(panel,"HOME",24,493,422,65,Mint,ClosePopup,21,Ink);
+            Label(panel,"Unlocked! This screen is in development.",27,112,popupWidth-54,150,24,TextColor,TextAnchor.MiddleCenter);
+            Label(panel,"PICKAXE: "+FactoryBalance.Format(model.State.pickaxe)+"    KEY: "+FactoryBalance.Format(model.State.keys),24,288,popupWidth-48,65,20,Gold,TextAnchor.MiddleCenter);
+            MakeButton(panel,"HOME",24,493,popupWidth-48,65,Mint,ClosePopup,21,Ink);
         }
-
-        void OnApplicationPause(bool value) { paused=value;if(value)Persist(); }
-        void OnApplicationFocus(bool value) { focused=value;if(!value)Persist(); }
-        void OnApplicationQuit() { Persist(); }
-        void OnDestroy()
-        {
-            foreach(var s in oreSprites.Values) { if(s!=null){var t=s.texture;Destroy(s);Destroy(t);} }
-        }
+        void OnApplicationPause(bool value){paused=value;if(value)Persist();}
+        void OnApplicationFocus(bool value){focused=value;if(!value)Persist();}
+        void OnApplicationQuit(){Persist();}
+        void OnDestroy(){art?.Dispose();}
     }
 }

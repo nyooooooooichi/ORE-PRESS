@@ -4,7 +4,7 @@
 Use the existing Unity 6.7 LTS (6000.7.0f1) URP project. Open Assets/Scenes/SampleScene.unity and press Play. The factory preview builds its interface and input system automatically; no manual object/scene editing is necessary. For device testing, use a Development Build and the SampleScene. It intentionally does not bootstrap in production builds.
 
 ## Implemented in code
-- Original programmatic pixel-inspired press, conveyor and ore artwork; portrait safe-area fitted UGUI.
+- Original pixel atlas for the press, conveyor, factory environment, ores and interface icons. Safe-area responsive portrait layout and full-width editor/landscape layout. See [visual direction and mockups](VISUAL_DIRECTION.md).
 - One-time free starter ore; active play earns CASH on completed cycles; add ores, merge two matching ores (lowest available tier), improve press speed.
 - Stage 1 earned-income counter separate from cash; $15K unlock indicator, one provisional pickaxe reward, stages 2–1000 target function only.
 - Local versioned alternating-slot snapshots, digest-based partial-write detection, pause behavior without offline earnings; no account or migration.
