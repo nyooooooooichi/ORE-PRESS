@@ -12,17 +12,17 @@ Baseline: 2026-12-18 (JST). Source: owner design conversation. This is a require
 - Development: Unity 6 + C#, Windows for initial development; iOS build/signing pipeline remains to be arranged.
 - Public GitHub repository by owner's explicit choice. No third-party assets may be copied.
 
-## 2. Core loop (confirmed; revised by owner after prototype)
-1. First run: the existing **ADD ORE · FREE** button grants exactly one starter ore and feeds it once, after saving the entitlement. It then shows the regular price; no separate FREE button.
-2. **Manual feed:** each press of the feed button immediately creates one physical ore at an available entrance slot; safe overflow handling is provisional. No automatic spawning, timer-driven income, passive cycling of owned ore, or repeat-while-held behavior.
-3. Use Unity 2D physics for gravity, rolling, ore-to-ore collisions and contact-based conveyor traction. Use a short belt, a wide gap to the piston, and a guide into the receiving plate beneath the head; match the visible surfaces and colliders.
-4. The press operates automatically when ore reaches the crushing area. CASH is awarded **only when the descending press physically contacts an ore beneath its head**, once per ore body. Squash the ore during the stroke, retain the whole physical ore afterward; no destruction, fading or shard-only replacement. No payout on spawn, on a timer, on an upstroke, or for escaping the factory. Impact and coin-chime feedback are synchronous with a successful physical crush.
-5. Spend CASH to grow and merge ore inventory and upgrade press speed; play through stage targets, earn PICKAXE, unlock evolution and equipment.
-6. Keep the existing original pixel-art direction and visible factory layout; prioritize satisfying instantaneous feed, rolling collisions and impact.
+## 2. Core loop (latest owner feedback; permanent ore)
+1. First run: **ADD ORE · FREE** grants one permanent starter ore, saved before it enters the physical factory. Then the same control shows the regular price; no separate FREE button.
+2. Each successful CASH purchase via ADD ORE creates exactly one permanent tier-1 physical ore. No infinite free FEED copies or consumable inventory. The preview removes the separate feed button in favor of one purchase/placement control. No automatic creation of new inventory.
+3. Use Unity 2D physics for gravity, rolling, ore-to-ore collisions and contact-based conveyor traction. A short belt and guarded open gap deliver smaller ores into a broad receiver; visible head and surfaces match physical geometry.
+4. The press activates automatically at the receiving area. CASH is awarded only when the descending press reaches an eligible ore's physical surface, at most once per ore per stroke. The same ore can earn on every later press. Show a brief squash, impact and coin chime, then leave the ore physically in the working area. No disappearance, fade, shard replacement, collection tray, or press-triggered recycling. No payout from a timer, restore, spawn, side obstruction, upstroke, or offline time.
+5. Spend CASH to add permanent ore bodies, merge two compatible ores into one higher tier (the only ordinary removal of a body), and upgrade press speed. Play through stage targets, earn PICKAXE, unlock evolution and equipment.
+6. Maintain original pixel art and English UI. Prioritize physical feedback, rapid presses and no jamming.
 
-Provisional first physics prototype mapping: a feed tap emits one copy of the highest owned ore tier. Inventory remains reusable merge/upgrade data (not depleted by feeding); an in-flight ore retains the tier captured at spawn. Up to 20 displayed bodies with safe spawn slots, queued overflow and LINE FULL at the outstanding limit. Whole pressed ores remain in a visible collection tray; a new explicit feed may reuse one when the tray is full. Exact long-term relationship between ore-count upgrade, tier selection, simultaneous capacity and progression is TBD, so do not treat this prototype mapping as settled balance. Neither crushing nor transfer deletes the physical instance or owned inventory.
+Provisional preview geometry: up to 20 permanent physical bodies; each saved ore entry restores exactly one body and tier on start, with no reward on restore. Temporary inlet crowding disables purchase before charging. Smaller ore size, wide receiver, gentle dispersal forces, transient visual squash and physical rebound are trial tuning values, not final balance.
 
-Three CASH upgrade categories were established. Working mapping: add ore to merge stock, merge compatible ore, costly press-speed upgrade. Exact costs, tier/capacity tuning, press/transport parameters and full merge animation remain provisional. Earlier design includes a free upgrade offer via rewarded ad when CASH is insufficient; exact eligibility, frequency and UI are TBD.
+Three CASH upgrade categories remain ADD ORE, MERGE ORE and PRESS SPEED. Exact costs, tier/capacity tuning, press/transport parameters and full merge animation remain provisional. Earlier design includes a free upgrade offer via rewarded ad when CASH is insufficient; exact eligibility, frequency and UI are TBD.
 
 ## 3. Stages and production economy
 - Confirmed: stage-based game; STAGE 1 target $15K cumulative earned income; STAGE 2 target $200K; initial scope STAGE 1–1K. Scope of the cumulative counter is noted below.
@@ -38,7 +38,7 @@ Three CASH upgrade categories were established. Working mapping: add ore to merg
 ## 4. Currencies (confirmed)
 | Currency | Uses | Supply |
 |---|---|---|
-| CASH | Ore and production improvements | Manual-feed physical press payouts, applicable ad bonuses |
+| CASH | Ore and production improvements | Repeated physical press-contact payouts, applicable ad bonuses |
 | PICKAXE | Evolution tree nodes | Stage clear |
 | KEY | Gacha (25 per single pull) | Gameplay and paid packs; non-paid acquisition rules TBD |
 
