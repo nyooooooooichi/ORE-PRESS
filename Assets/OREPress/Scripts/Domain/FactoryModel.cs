@@ -73,6 +73,8 @@ namespace OrePress.Domain
         }
     }
 
+    public enum AddOreResult { Rejected, FreeGranted, Purchased }
+
     public sealed class FactoryModel
     {
         public FactoryState State { get; }
@@ -95,22 +97,26 @@ namespace OrePress.Domain
             get { for (int i=0;i<State.ores.Length-1;i++) if (State.ores[i] >= 2) return i; return -1; }
         }
         public long MergePrice => MergeTier >= 0 ? FactoryBalance.MergeCost(MergeTier) : 0;
-        public bool CanBuy => State.started && OreCount < FactoryBalance.MaxOre && State.bought < 100000 && State.cash >= BuyPrice;
+        public bool CanBuy => !State.started || (OreCount < FactoryBalance.MaxOre && State.bought < 100000 && State.cash >= BuyPrice);
         public bool CanMerge => State.started && MergeTier >= 0 && State.cash >= MergePrice;
         public bool CanSpeed => State.started && State.speed < FactoryBalance.MaxSpeed && State.cash >= SpeedPrice;
-        public bool Start()
+        // The first ADD ORE is a persisted, one-time transaction. Write the entitlement
+        // before a free physical ore can be spawned; roll back if persistence fails.
+        public AddOreResult AddOre(Func<FactoryState,bool> persistStarter)
         {
-            if (State.started) return false;
-            State.started = true;
-            State.ores[0] = 1;
-            return true;
+            if(!CanBuy)return AddOreResult.Rejected;
+            if(!State.started)
+            {
+                State.started=true;State.ores[0]=1;
+                bool saved=false;
+                try{saved=persistStarter!=null&&persistStarter(State);}catch{saved=false;}
+                if(!saved){State.started=false;State.ores[0]=0;return AddOreResult.Rejected;}
+                return AddOreResult.FreeGranted;
+            }
+            State.cash-=BuyPrice;State.bought++;State.ores[0]++;
+            return AddOreResult.Purchased;
         }
-        public bool Buy()
-        {
-            if (!CanBuy) return false;
-            State.cash -= BuyPrice; State.bought++; State.ores[0]++;
-            return true;
-        }
+        public bool Buy()=>State.started&&AddOre(null)==AddOreResult.Purchased;
         public bool Merge()
         {
             if (!CanMerge) return false;

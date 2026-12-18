@@ -3,7 +3,8 @@
   "rootNamespace": "OrePress.Tests",
   "references": [
     "OrePress.Physics",
-    "OrePress.Domain"
+    "OrePress.Domain",
+    "OrePress.Persistence"
   ],
   "includePlatforms": [],
   "excludePlatforms": [],
