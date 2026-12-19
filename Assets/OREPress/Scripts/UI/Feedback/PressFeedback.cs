@@ -10,9 +10,9 @@ namespace OrePress.Presentation
     public sealed class PressFeedback : IDisposable
     {
         public const int SampleRate=24000;
-        public const float StrikeDuration=.118f;
+        public const float StrikeDuration=.135f;
         public const float CoinAmplitude=.027f;
-        public const float PressAmplitude=.49f;
+        public const float PressAmplitude=.55f;
         readonly AudioSource source;
         readonly AudioClip strikeClip, addClip, mergeClip;
         public int LastStrokeId {get;private set;}=-1;
@@ -76,7 +76,7 @@ namespace OrePress.Presentation
             var clip=AudioClip.Create(name,samples.Length,1,SampleRate,false);
             clip.SetData(samples,0);return clip;
         }
-        // Original synthesis. A lighter falling-frequency knock and a short steel snap
+        // Original synthesis. A weighted falling-frequency knock and a short steel snap
         // dominate. The coin tail is about 21 dB below its former .31 coefficient
         // and is baked in once; no separate overlapping coin AudioSource exists.
         public static float[] BuildSamples(bool strike)
@@ -93,11 +93,11 @@ namespace OrePress.Presentation
                 float value;
                 if(strike)
                 {
-                    float phase=tau*(91*t+49*(1-Mathf.Exp(-t*46))/46);
-                    float thump=PressAmplitude*Mathf.Sin(phase)*Mathf.Exp(-t*51);
-                    float steel=.18f*Mathf.Sin(tau*574*t)*Mathf.Exp(-t*79)
-                        +.07f*Mathf.Sin(tau*1140*t)*Mathf.Exp(-t*105)
-                        +.13f*noise*Mathf.Exp(-t*190);
+                    float phase=tau*(66*t+64*(1-Mathf.Exp(-t*45))/45);
+                    float thump=PressAmplitude*Mathf.Sin(phase)*Mathf.Exp(-t*42);
+                    float steel=.21f*Mathf.Sin(tau*486*t)*Mathf.Exp(-t*70)
+                        +.10f*Mathf.Sin(tau*1210*t)*Mathf.Exp(-t*105)
+                        +.16f*noise*Mathf.Exp(-t*180);
                     float c=t-.016f;
                     float coin=c>=0?CoinAmplitude*(Mathf.Sin(tau*1510*c)+.48f*Mathf.Sin(tau*2180*c))
                         *Mathf.Clamp01(c/.003f)*Mathf.Exp(-c*47):0;

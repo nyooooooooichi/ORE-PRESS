@@ -58,6 +58,8 @@ namespace OrePress
         bool incomeDirty,savePending;
         float incomeSaveAge;
         Font font;
+        Texture2D roundedTexture;
+        Sprite roundedSprite;
         RectTransform canvasRoot, root, factory, machine, ram, shaft, shaftHighlight, progress, overlay;
         Text cash, stage, stageProgress, pickup, status, buyLabel, mergeLabel, speedLabel, shopLabel, evolutionLabel, saveWarning;
         Button buyButton, mergeButton, speedButton, shopButton, evolutionButton;
@@ -80,6 +82,7 @@ namespace OrePress
         {
             if(Application.isMobilePlatform)Screen.orientation=ScreenOrientation.Portrait;
             font=Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            CreateRoundedSurface();
             save=new FactorySave(Path.Combine(Application.persistentDataPath,"factory-preview-v1"));
             model=new FactoryModel(save.Load());
             art=new FactoryArt();
@@ -145,7 +148,7 @@ namespace OrePress
                 CompactFactoryLayout.AddHeight,Gold,AddOre,23,Ink);
             InstallBuyPulse(buyButton);
             // A thin fill on the existing button teaches the cost of the next ore.
-            buyMeter=Box(buyPulse,0,CompactFactoryLayout.AddHeight-4,0,4,Gold);
+            buyMeter=RoundedBox(buyPulse,10,CompactFactoryLayout.AddHeight-7,0,4,Gold);
             mergeButton=MakeButton(root,"MERGE",m,layout.UpgradeY,layout.UpgradeWidth,
                 CompactFactoryLayout.UpgradeHeight,Panel,MergeOre,16,TextColor);
             speedButton=MakeButton(root,"PRESS SPEED",m+layout.UpgradeWidth+g,layout.UpgradeY,
@@ -180,18 +183,18 @@ namespace OrePress
         void BuildHeader(float w)
         {
             float margin=CompactFactoryLayout.Margin;
-            var top=Box(root,margin,6,w-2*margin,56,Dark);
+            var top=RoundedBox(root,margin,6,w-2*margin,56,Dark);
             float inner=w-2*margin,gearW=46,available=inner-gearW-12;
             float moneyW=available*.43f,goalW=available-moneyW;
             Label(top,"CASH",9,4,moneyW-13,15,13,Muted,TextAnchor.MiddleLeft,FontStyle.Bold);
             cash=Label(top,"$0",9,19,moneyW-13,32,27,Gold,TextAnchor.MiddleLeft,FontStyle.Bold);
-            Box(top,moneyW,8,1,40,Edge);
+            Box(top,moneyW,12,1,32,new Color(Edge.r,Edge.g,Edge.b,.6f));
             float gx=moneyW+10;
             stage=Label(top,"STAGE 1",gx,4,goalW-14,19,15,TextColor,TextAnchor.MiddleLeft,FontStyle.Bold);
             stageProgress=Label(top,"$0 / $15K",gx,23,goalW-14,17,13,Muted,TextAnchor.MiddleLeft);
             progressWidth=goalW-16;
-            Box(top,gx,44,progressWidth,5,Ink);
-            progress=Box(top,gx,44,0,5,Mint);
+            RoundedBox(top,gx,44,progressWidth,5,Ink);
+            progress=RoundedBox(top,gx,44,0,5,Mint);
             var gear=MakeButton(top,"",inner-gearW,6,42,44,Panel,ShowSettings);
             Art(gear.GetComponent<RectTransform>(),"gear",9,10,24,24);
         }
@@ -199,10 +202,11 @@ namespace OrePress
         void BuildFactory(float x,float y,float w,float h)
         {
             factoryHeight=h;
-            factory=Box(root,x,y,w,h,Dark);
-            Art(factory,"room",2,2,w-4,h-4);
-            Box(factory,0,0,w,2,Edge);Box(factory,0,h-2,w,2,Edge);
-            Box(factory,0,0,2,h,Edge);Box(factory,w-2,0,2,h,Edge);
+            factory=RoundedBox(root,x,y,w,h,Dark);
+            // Round the viewport itself, not just an overlaid outline. The original
+            // pixel-art room is clipped by the same soft silhouette.
+            var mask=factory.gameObject.AddComponent<Mask>();mask.showMaskGraphic=true;
+            Art(factory,"room",0,0,w,h);
             // Move only the machinery on impact; HUD, buttons and hit areas never shake.
             machine=new GameObject("Working chamber",typeof(RectTransform)).GetComponent<RectTransform>();
             machine.SetParent(factory,false);machine.anchorMin=machine.anchorMax=new Vector2(0,1);
@@ -295,8 +299,8 @@ namespace OrePress
 
         Button NavButton(string icon,string title,float x,float y,float w,float h,bool selected,Action action)
         {
-            var rect=Box(root,x,y,w,h,selected?new Color32(38,77,70,255):Panel);
-            Box(rect,0,0,w,3,selected?Mint:Edge);
+            var rect=RoundedBox(root,x,y,w,h,selected?new Color32(38,77,70,255):Panel);
+            if(selected)RoundedBox(rect,10,4,w-20,3,Mint);
             Art(rect,icon,10,(h-18)*.5f,18,18);
             Label(rect,title,32,0,w-36,h,13,selected?Mint:TextColor,TextAnchor.MiddleCenter,FontStyle.Bold);
             if(action==null)return null;
@@ -307,6 +311,33 @@ namespace OrePress
             return button;
         }
 
+        // One small original nine-slice surface for the HUD, buttons and modal.
+        // The corner radius stays constant instead of stretching on wide screens.
+        void CreateRoundedSurface()
+        {
+            const int size=48;const float radius=12;
+            roundedTexture=new Texture2D(size,size,TextureFormat.RGBA32,false);
+            roundedTexture.name="ORE rounded UI surface";roundedTexture.filterMode=FilterMode.Bilinear;
+            roundedTexture.wrapMode=TextureWrapMode.Clamp;
+            var pixels=new Color32[size*size];
+            for(int y=0;y<size;y++)for(int x=0;x<size;x++)
+            {
+                float dx=Mathf.Max(0,Mathf.Abs(x+.5f-size*.5f)-(size*.5f-radius));
+                float dy=Mathf.Max(0,Mathf.Abs(y+.5f-size*.5f)-(size*.5f-radius));
+                byte alpha=(byte)Mathf.RoundToInt(255*Mathf.Clamp01(radius+.5f-Mathf.Sqrt(dx*dx+dy*dy)));
+                pixels[y*size+x]=new Color32(255,255,255,alpha);
+            }
+            roundedTexture.SetPixels32(pixels);roundedTexture.Apply(false,true);
+            roundedSprite=Sprite.Create(roundedTexture,new Rect(0,0,size,size),new Vector2(.5f,.5f),
+                100f,0,SpriteMeshType.FullRect,new Vector4(14,14,14,14));
+            roundedSprite.name="ORE rounded UI";
+        }
+        RectTransform RoundedBox(RectTransform parent,float x,float y,float w,float h,Color color)
+        {
+            var rect=Box(parent,x,y,w,h,color);
+            var image=rect.GetComponent<Image>();image.sprite=roundedSprite;image.type=Image.Type.Sliced;
+            return rect;
+        }
         static RectTransform Box(RectTransform parent,float x,float y,float w,float h,Color color)
         {
             var go=new GameObject("Panel",typeof(RectTransform),typeof(Image));var t=go.GetComponent<RectTransform>();
@@ -332,7 +363,7 @@ namespace OrePress
         }
         Button MakeButton(RectTransform parent,string title,float x,float y,float w,float h,Color color,Action action,int size=18,Color? textColor=null)
         {
-            var rect=Box(parent,x,y,w,h,color);var image=rect.GetComponent<Image>();image.raycastTarget=true;
+            var rect=RoundedBox(parent,x,y,w,h,color);var image=rect.GetComponent<Image>();image.raycastTarget=true;
             var button=rect.gameObject.AddComponent<Button>();button.targetGraphic=image;
             var colors=button.colors;colors.normalColor=Color.white;colors.highlightedColor=new Color(.92f,.96f,.96f,1);
             colors.pressedColor=new Color(.7f,.8f,.78f,1);colors.disabledColor=new Color(.37f,.45f,.48f,1);button.colors=colors;
@@ -352,7 +383,7 @@ namespace OrePress
             var label=button.GetComponentInChildren<Text>();
             // Scale only the visible child. The original clickable rectangle stays
             // exactly the same size even when a finger touches its outer edge.
-            buyPulse=Box(hitbox,0,0,hitbox.sizeDelta.x,hitbox.sizeDelta.y,original.color);
+            buyPulse=RoundedBox(hitbox,0,0,hitbox.sizeDelta.x,hitbox.sizeDelta.y,original.color);
             buyPulse.anchorMin=Vector2.zero;buyPulse.anchorMax=Vector2.one;
             buyPulse.pivot=new Vector2(.5f,.5f);buyPulse.offsetMin=buyPulse.offsetMax=Vector2.zero;
             label.rectTransform.SetParent(buyPulse,false);
@@ -399,7 +430,7 @@ namespace OrePress
             speedGrade.text="Level "+s.speed+" / "+FactoryBalance.MaxSpeed;
             bool showMeter=s.started&&model.OreCount<FactoryBalance.MaxOre&&s.cash<model.BuyPrice;
             buyMeter.gameObject.SetActive(showMeter);
-            if(showMeter)buyMeter.sizeDelta=new Vector2(buyPulse.rect.width*(float)((double)s.cash/model.BuyPrice),4);
+            if(showMeter)buyMeter.sizeDelta=new Vector2(Mathf.Max(0,buyPulse.rect.width-20)*(float)((double)s.cash/model.BuyPrice),4);
             speedLabel.text=s.speed>=FactoryBalance.MaxSpeed?"PRESS SPEED · MAX":"PRESS SPEED · $"+FactoryBalance.Format(model.SpeedPrice);
             mergeButton.interactable=model.CanMerge;speedButton.interactable=model.CanSpeed;
             shopButton.interactable=evolutionButton.interactable=s.stageOneCleared;
@@ -574,6 +605,7 @@ namespace OrePress
             // replacing the same label on the next strike rather than stacking text.
             float textFade=1-Mathf.Clamp01((rewardAge-.21f)/.16f);
             pickup.color=new Color(Gold.r,Gold.g,Gold.b,textFade);
+            pickup.fontSize=Mathf.RoundToInt(Mathf.Lerp(30,36,1-Mathf.Clamp01(rewardAge/.12f)));
             float impactY=frameY+lastCrushPosition.y*fy;
             float popupY=Mathf.Clamp(impactY-Mathf.Max(82,fy*24+42)-Mathf.Min(rewardAge,.37f)*38,8,factoryHeight-43);
             float popupX=PressVisuals.RewardLeft(frameX+lastCrushPosition.x*fx,
@@ -599,8 +631,8 @@ namespace OrePress
             settings=true;modal=title;
             overlay=Box(root,0,0,rootWidth,rootHeight,new Color(0,0,0,.85f));overlay.GetComponent<Image>().raycastTarget=true;
             popupWidth=Mathf.Min(470,rootWidth-30);
-            var panel=Box(overlay,(rootWidth-popupWidth)/2,(rootHeight-594)/2,popupWidth,594,Panel);
-            Box(panel,0,0,popupWidth,4,Gold);Label(panel,title,18,20,popupWidth-36,45,27,Gold,TextAnchor.MiddleCenter,FontStyle.Bold);
+            var panel=RoundedBox(overlay,(rootWidth-popupWidth)/2,(rootHeight-594)/2,popupWidth,594,Panel);
+            RoundedBox(panel,20,8,popupWidth-40,4,Gold);Label(panel,title,18,20,popupWidth-36,45,27,Gold,TextAnchor.MiddleCenter,FontStyle.Bold);
             return panel;
         }
         void ClosePopup(){if(overlay!=null){Destroy(overlay.gameObject);overlay=null;}settings=false;modal="";}
@@ -633,6 +665,8 @@ namespace OrePress
             if(line!=null){line.Crushed-=OnOreCrushed;line.Dispose();}
             art?.Dispose();
             feedback?.Dispose();
+            if(roundedSprite!=null)Destroy(roundedSprite);
+            if(roundedTexture!=null)Destroy(roundedTexture);
         }
     }
 }
