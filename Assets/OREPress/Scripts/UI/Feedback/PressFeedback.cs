@@ -74,9 +74,12 @@ namespace OrePress.Presentation
             // if the channel is free; it cannot interrupt a strike or add another voice.
             if(sound&&source!=null&&!source.isPlaying)PlayExclusive(addClip,.48f);
         }
-        public void PlayMerge(bool sound)
+        public void PlayMerge(bool sound)=>TryPlayMerge(sound);
+        public bool TryPlayMerge(bool sound)
         {
-            if(sound&&source!=null&&!source.isPlaying)PlayExclusive(mergeClip,.42f);
+            if(!sound||source==null)return true;
+            if(source.isPlaying)return false;
+            PlayExclusive(mergeClip,.42f);return true;
         }
         void PlayExclusive(AudioClip clip,float volume,float pitch=1f)
         {
@@ -127,14 +130,21 @@ namespace OrePress.Presentation
         }
         public static float[] BuildMergeSamples()
         {
-            const float duration=.11f;
+            const float duration=.18f;
             var samples=new float[Mathf.CeilToInt(SampleRate*duration)];
+            const float noteDelay=.045f;
+            float tau=2*Mathf.PI;
             for(int i=0;i<samples.Length;i++)
             {
                 float t=i/(float)SampleRate;
-                float envelope=Mathf.Clamp01(t/.004f)*Mathf.Clamp01((duration-t)/.02f)*Mathf.Exp(-t*25);
-                float phase=2*Mathf.PI*(380*t+210*t*t/duration);
-                samples[i]=.21f*Mathf.Sin(phase)*envelope;
+                float fade=Mathf.Clamp01(t/.0025f)*Mathf.Clamp01((duration-t)/.015f);
+                float snap=.18f*Mathf.Sin(tau*320*t)*Mathf.Exp(-t*90);
+                float lower=.24f*Mathf.Sin(tau*523.25f*t)*Mathf.Exp(-t*22);
+                float bell=.10f*Mathf.Sin(tau*1312*t)*Mathf.Exp(-t*43);
+                float c=t-noteDelay;
+                float upper=c>=0?Mathf.Clamp01(c/.003f)*Mathf.Exp(-c*24)*
+                    (.24f*Mathf.Sin(tau*783.99f*c)+.09f*Mathf.Sin(tau*1567.98f*c)):0;
+                samples[i]=Mathf.Clamp((snap+lower+bell+upper)*fade,-.92f,.92f);
             }
             return samples;
         }

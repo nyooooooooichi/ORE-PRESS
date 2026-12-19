@@ -29,9 +29,18 @@ namespace OrePress
         readonly List<Image> ores = new List<Image>();
         readonly List<RectTransform> oreFrames = new List<RectTransform>();
         readonly List<Image> seams = new List<Image>(FactoryPhysics.Capacity);
-        int mergedId=-1;
+        const int MergeFxCapacity=10,MergeRayCount=8;
+        int previousGhostCount,previousMergeGlintCount;
+        sealed class MergeFx
+        {
+            public FactoryPhysics.MergeVisualData Data;
+            public float Age;
+            public bool Revealed;
+        }
+        readonly List<MergeFx> mergeEffects = new List<MergeFx>(MergeFxCapacity);
+        readonly List<Image> mergeGhosts = new List<Image>(MergeFxCapacity*2);
         readonly List<Image> sparks = new List<Image>();
-        readonly List<Image> mergeGlints = new List<Image>(4);
+        readonly List<Image> mergeGlints = new List<Image>(MergeFxCapacity*MergeRayCount);
         readonly List<Text> rewardLabels = new List<Text>(FactoryPhysics.Capacity);
         readonly List<RectTransform> rewardLeaders = new List<RectTransform>(FactoryPhysics.Capacity);
         readonly List<PressFeedback.OreCredit> rewardOrder = new List<PressFeedback.OreCredit>(FactoryPhysics.Capacity);
@@ -59,7 +68,7 @@ namespace OrePress
         Image mergeResult,ramImage;
         Text mergeBenefit,speedGrade,buyPrice;
         bool customFont;
-        float clearAge=10,upgradeAge=10;
+        float clearAge=10,upgradeAge=10,mergeSoundRemaining;
         bool inletBusy;
         string lastUpgrade="";
         bool buyPressed;
@@ -165,7 +174,7 @@ namespace OrePress
             string oldModal=modal;
             if(root!=null){root.gameObject.SetActive(false);Destroy(root.gameObject);}
             overlay=null;settings=false;modal="";
-            ores.Clear();oreFrames.Clear();seams.Clear();sparks.Clear();mergeGlints.Clear();
+            ores.Clear();oreFrames.Clear();seams.Clear();sparks.Clear();mergeGlints.Clear();mergeGhosts.Clear();previousGhostCount=previousMergeGlintCount=0;
             rewardLabels.Clear();rewardLeaders.Clear();laidOutStroke=-1;
             root=new GameObject("Responsive Content",typeof(RectTransform)).GetComponent<RectTransform>();
             root.SetParent(canvasRoot,false);root.anchorMin=root.anchorMax=new Vector2(.5f,.5f);
@@ -315,6 +324,13 @@ namespace OrePress
                 seams.Add(seam);
                 parent.gameObject.SetActive(false);oreFrames.Add(parent);ores.Add(orb);
             }
+            // Decorative merge inputs have no collider or reward. Draw behind the ram.
+            for(int i=0;i<MergeFxCapacity*2;i++)
+            {
+                var ghost=Art(machine,"ore0",0,0,FactoryPhysics.OreDiameter*fx,FactoryPhysics.OreDiameter*fy);
+                ghost.rectTransform.pivot=new Vector2(.5f,.5f);
+                ghost.gameObject.SetActive(false);mergeGhosts.Add(ghost);
+            }
             ram=Art(machine,"forgeRam",frameX+FactoryPhysics.PressLeft*fx,
                 frameY+(FactoryPhysics.PressHomeY-FactoryPhysics.PressHeight/2)*fy,
                 FactoryPhysics.PressWidth*fx,FactoryPhysics.PressHeight*fy).rectTransform;
@@ -325,7 +341,7 @@ namespace OrePress
                 grain.rectTransform.pivot=new Vector2(.5f,.5f);
                 grain.gameObject.SetActive(false);sparks.Add(grain);
             }
-            for(int i=0;i<4;i++)
+            for(int i=0;i<MergeFxCapacity*MergeRayCount;i++)
             {
                 var glint=Box(machine,center,0,3*fx,3*fy,Gold).GetComponent<Image>();
                 glint.rectTransform.pivot=new Vector2(.5f,.5f);
@@ -547,15 +563,14 @@ namespace OrePress
             int tier=model.MergeTier;
             long gain=model.MergeGain;
             if(tier<0||!line.CanMergeTier(tier)||!model.Merge(_=>Persist()))return;
-            if(!line.TryMerge(tier,out mergedId))Debug.LogError("ORE PRESS inventory/merge mismatch");
-            else feedback.PlayMerge(model.State.sound);
+            if(!line.TryMerge(tier,out _,out var visual))Debug.LogError("ORE PRESS inventory/merge mismatch");
+            else BeginMergeEffect(visual);
             lastUpgrade="MERGED  ·  +$"+FactoryBalance.Format(gain)+" PER PRESS";
             upgradeAge=0;Refresh();RenderPhysics();
         }
         void UpgradeSpeed()
         {
             if(loading||settings||!model.UpgradeSpeed(_=>Persist()))return;
-            mergedId=-1;
             lastUpgrade="PRESS SPEED  ·  LEVEL "+model.State.speed;
             upgradeAge=0;Refresh();RenderPhysics();
         }
@@ -565,6 +580,12 @@ namespace OrePress
             // physical stroke. Apply each credit once, then local labels and one sound.
             bool alreadyClear=model.State.stageOneCleared;
             if(!feedback.Apply(impact,model))return;
+            // A real paid contact wins over cosmetic arrival; reveal that tier now.
+            foreach(var hit in impact.Hits)
+            {
+                var fx=FindMergeEffect(hit.Id);
+                if(fx!=null&&fx.Age<PressVisuals.MergeGatherSeconds)RevealMerge(fx);
+            }
             if(!alreadyClear&&model.State.stageOneCleared)clearAge=0;
             rewardAge=0;incomeDirty=true;
             BuildGrains(impact);
@@ -589,8 +610,99 @@ namespace OrePress
             // Batch frequent press income saves; purchases and app pause/quit still
             // persist synchronously, so the starter cannot be granted twice.
             if(savePending&&incomeSaveAge>=1f){incomeSaveAge=0;Persist();}
+            AdvanceMergeEffects(dt);
+            if(mergeSoundRemaining>0)
+            {
+                if(feedback.TryPlayMerge(model.State.sound))mergeSoundRemaining=0;
+                else mergeSoundRemaining=Mathf.Max(0,mergeSoundRemaining-dt);
+            }
             RenderPhysics();
         }
+        MergeFx FindMergeEffect(int resultId)
+        {
+            for(int i=0;i<mergeEffects.Count;i++)if(mergeEffects[i].Data.ResultId==resultId)return mergeEffects[i];
+            return null;
+        }
+        void BeginMergeEffect(FactoryPhysics.MergeVisualData data)
+        {
+            // Chains supersede their own inputs; independent merges stay visible.
+            for(int i=mergeEffects.Count-1;i>=0;i--)
+                if(mergeEffects[i].Data.ResultId==data.ResultId||mergeEffects[i].Data.ResultId==data.ConsumedId)
+                    mergeEffects.RemoveAt(i);
+            if(mergeEffects.Count>=MergeFxCapacity)mergeEffects.RemoveAt(0);
+            var effect=new MergeFx{Data=data,Age=0};
+            mergeEffects.Add(effect);
+            foreach(var ore in line.Active)
+                if(ore.Id==data.ResultId&&ore.Compression<.999f){RevealMerge(effect);break;}
+        }
+        void RevealMerge(MergeFx effect)
+        {
+            effect.Age=Mathf.Max(effect.Age,PressVisuals.MergeGatherSeconds);
+            if(effect.Revealed)return;
+            effect.Revealed=true;
+            // Coalesce rapid reveals; wait briefly for the exclusive press channel.
+            if(model.State.sound)mergeSoundRemaining=.18f;
+        }
+        void AdvanceMergeEffects(float dt)
+        {
+            for(int i=mergeEffects.Count-1;i>=0;i--)
+            {
+                var effect=mergeEffects[i];effect.Age+=dt;
+                if(effect.Age>=PressVisuals.MergeVisualSeconds){mergeEffects.RemoveAt(i);continue;}
+                if(effect.Age>=PressVisuals.MergeGatherSeconds&&!effect.Revealed)RevealMerge(effect);
+            }
+        }
+        void RenderMergeEffects(IReadOnlyList<OreBody> bodies,float fx,float fy)
+        {
+            int ghostCount=0,glintCount=0;
+            for(int i=0;i<mergeEffects.Count;i++)
+            {
+                var effect=mergeEffects[i];int resultIndex=-1;
+                for(int j=0;j<bodies.Count;j++)if(bodies[j].Id==effect.Data.ResultId){resultIndex=j;break;}
+                if(resultIndex<0)continue;
+                var data=effect.Data;
+                var result=poses[resultIndex].Center;
+                if(effect.Age<PressVisuals.MergeGatherSeconds)
+                {
+                    float t=PressVisuals.MergeGatherFraction(effect.Age);
+                    for(int source=0;source<2;source++)
+                    {
+                        var ghost=mergeGhosts[ghostCount++];var rect=ghost.rectTransform;
+                        Vector2 start=source==0?data.ResultOrigin:data.ConsumedOrigin;
+                        Vector2 point=PressVisuals.MergeSourcePosition(start,result,effect.Age);
+                        float rotation=source==0?data.ResultRotation:data.ConsumedRotation;
+                        ghost.sprite=art.Ore(data.SourceTier);
+                        ghost.color=Color.Lerp(Color.white,PressVisuals.ParticleColor(data.SourceTier,true),t*.5f);
+                        rect.anchoredPosition=new Vector2(frameX+point.x*fx,-(frameY+point.y*fy));
+                        rect.sizeDelta=new Vector2(FactoryPhysics.OreDiameter*fx,FactoryPhysics.OreDiameter*fy);
+                        rect.localScale=Vector3.one*(1-t*.16f);
+                        rect.localRotation=Quaternion.Euler(0,0,rotation+(source==0?1:-1)*t*35f);
+                        if(!ghost.gameObject.activeSelf)ghost.gameObject.SetActive(true);
+                    }
+                    continue;
+                }
+                float progress=PressVisuals.MergeBurstFraction(effect.Age);
+                float radius=PressVisuals.MergeBurstRadius(effect.Age);
+                for(int k=0;k<MergeRayCount;k++)
+                {
+                    var glint=mergeGlints[glintCount++];var rect=glint.rectTransform;
+                    float angle=(k*45f)*Mathf.Deg2Rad;
+                    var dir=new Vector2(Mathf.Cos(angle),Mathf.Sin(angle));
+                    var point=result+dir*radius;
+                    Color tint=PressVisuals.ParticleColor(bodies[resultIndex].Tier,k%2==0);
+                    tint.a=1-progress;
+                    glint.color=tint;
+                    rect.anchoredPosition=new Vector2(frameX+point.x*fx,-(frameY+point.y*fy));
+                    rect.sizeDelta=new Vector2((k%2==0?6:3)*fx*(1-progress*.65f),2.3f*fy);
+                    rect.localRotation=Quaternion.Euler(0,0,-k*45f);
+                    if(!glint.gameObject.activeSelf)glint.gameObject.SetActive(true);
+                }
+            }
+            for(int i=ghostCount;i<previousGhostCount;i++)mergeGhosts[i].gameObject.SetActive(false);
+            for(int i=glintCount;i<previousMergeGlintCount;i++)mergeGlints[i].gameObject.SetActive(false);
+            previousGhostCount=ghostCount;previousMergeGlintCount=glintCount;
+        }
+
         void BuildGrains(FactoryPhysics.PressImpact impact)
         {
             grains.Clear();
@@ -617,7 +729,6 @@ namespace OrePress
             float fx=frameScaleX,fy=frameScaleY;
             machine.anchoredPosition=PressVisuals.ImpactShake(rewardAge)*Mathf.Min(1.6f,fy);
             var bodies=line.Active;
-            int mergeIndex=-1;
             poses.Clear();
             for(int i=0;i<bodies.Count;i++)
                 poses.Add(PressVisuals.Pose(bodies[i].PositionPixels,bodies[i].Compression));
@@ -639,35 +750,20 @@ namespace OrePress
                 parent.anchoredPosition=new Vector2(frameX+pose.Center.x*fx,-(frameY+pose.Center.y*fy));
                 parent.localScale=new Vector3(pose.Width,pose.Height,1);
                 image.rectTransform.localRotation=Quaternion.Euler(0,0,body.Rotation);
-                bool justMerged=body.Id==mergedId&&upgradeAge<.32f;
-                float shine=justMerged?1-upgradeAge/.32f:0;
-                if(justMerged)mergeIndex=i;
-                // A brief palette flash makes the new tier legible without enlarging
-                // the art beyond the physical circle or hiding the press contact.
-                image.color=justMerged?Color.Lerp(Color.white,PressVisuals.ParticleColor(body.Tier,true),shine*.55f):Color.white;
+                var effect=FindMergeEffect(body.Id);
+                bool gathering=effect!=null&&effect.Age<PressVisuals.MergeGatherSeconds;
+                image.enabled=!gathering;
+                float shine=effect!=null?PressVisuals.MergeFlash(effect.Age):0;
+                image.color=Color.Lerp(Color.white,PressVisuals.ParticleColor(body.Tier,true),shine*.85f);
                 if(pose.Height<1)shine=Mathf.Max(shine,(1-pose.Height)/(1-OreBody.MinimumCompression));
-                var seam=seams[i];
-                seam.gameObject.SetActive(shine>0);
+                var seam=seams[i];seam.gameObject.SetActive(!gathering&&shine>0);
                 if(shine>0)
                 {
                     var tint=PressVisuals.ParticleColor(body.Tier,true);
                     tint.a=shine*.92f;seam.color=tint;
                 }
             }
-            for(int i=0;i<mergeGlints.Count;i++)
-            {
-                var glint=mergeGlints[i];
-                bool show=mergeIndex>=0&&upgradeAge<.24f;
-                glint.gameObject.SetActive(show);if(!show)continue;
-                float t=Mathf.Clamp01(upgradeAge/.24f);
-                float angle=(45+90*i)*Mathf.Deg2Rad;
-                Vector2 origin=poses[mergeIndex].Center;
-                Vector2 p=origin+new Vector2(Mathf.Cos(angle),Mathf.Sin(angle))*
-                    (FactoryPhysics.Radius*(1+.85f*t));
-                Color tint=PressVisuals.ParticleColor(bodies[mergeIndex].Tier,true);
-                tint.a=1-t;glint.color=tint;
-                glint.rectTransform.anchoredPosition=new Vector2(frameX+p.x*fx,-(frameY+p.y*fy));
-            }
+            RenderMergeEffects(bodies,fx,fy);
             float fade=Mathf.Clamp01(1-rewardAge/GrainLife);
             for(int i=0;i<sparks.Count;i++)
             {
@@ -762,7 +858,7 @@ namespace OrePress
         }
         RectTransform Popup(string title)
         {
-            settings=true;modal=title;
+            settings=true;modal=title;mergeSoundRemaining=0;
             overlay=Box(root,0,0,rootWidth,rootHeight,new Color(0,0,0,.85f));overlay.GetComponent<Image>().raycastTarget=true;
             popupWidth=Mathf.Min(470,rootWidth-30);
             var panel=RoundedBox(overlay,(rootWidth-popupWidth)/2,(rootHeight-594)/2,popupWidth,594,Panel);
@@ -791,8 +887,8 @@ namespace OrePress
             Label(panel,"PICKAXE: "+FactoryBalance.Format(model.State.pickaxe)+"    KEY: "+FactoryBalance.Format(model.State.keys),24,288,popupWidth-48,65,20,Gold,TextAnchor.MiddleCenter);
             MakeButton(panel,"HOME",24,493,popupWidth-48,65,Mint,ClosePopup,21,Ink);
         }
-        void OnApplicationPause(bool value){paused=value;if(value){buyPressed=false;feedback?.Stop();if(!loading)Persist();}}
-        void OnApplicationFocus(bool value){focused=value;if(!value){buyPressed=false;feedback?.Stop();if(!loading)Persist();}}
+        void OnApplicationPause(bool value){paused=value;if(value){buyPressed=false;mergeSoundRemaining=0;feedback?.Stop();if(!loading)Persist();}}
+        void OnApplicationFocus(bool value){focused=value;if(!value){buyPressed=false;mergeSoundRemaining=0;feedback?.Stop();if(!loading)Persist();}}
         void OnApplicationQuit(){if(!loading)Persist();}
         void OnDestroy()
         {

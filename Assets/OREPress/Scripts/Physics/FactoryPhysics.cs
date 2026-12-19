@@ -200,10 +200,26 @@ namespace OrePress.Physics
             int n=0;foreach(var ore in bodies)if(ore.Tier==tier&&++n>=2)return true;
             return false;
         }
-        public bool TryMerge(int tier) => TryMerge(tier,out _);
-        public bool TryMerge(int tier,out int resultId)
+        // Immutable visual receipt of the exact two bodies already selected by the
+        // merge transaction. No particles or animation enter the physics simulation.
+        public readonly struct MergeVisualData
         {
-            resultId=-1;
+            public readonly int ResultId,ConsumedId,SourceTier;
+            public readonly Vector2 ResultOrigin,ConsumedOrigin;
+            public readonly float ResultRotation,ConsumedRotation;
+            public MergeVisualData(int resultId,int consumedId,int sourceTier,Vector2 resultOrigin,
+                Vector2 consumedOrigin,float resultRotation,float consumedRotation)
+            {
+                ResultId=resultId;ConsumedId=consumedId;SourceTier=sourceTier;
+                ResultOrigin=resultOrigin;ConsumedOrigin=consumedOrigin;
+                ResultRotation=resultRotation;ConsumedRotation=consumedRotation;
+            }
+        }
+        public bool TryMerge(int tier) => TryMerge(tier,out _);
+        public bool TryMerge(int tier,out int resultId) => TryMerge(tier,out resultId,out _);
+        public bool TryMerge(int tier,out int resultId,out MergeVisualData visual)
+        {
+            resultId=-1;visual=default;
             if(!CanMergeTier(tier))return false;
             OreBody first=null,second=null;
             foreach(var ore in bodies)
@@ -211,6 +227,8 @@ namespace OrePress.Physics
             // Merge is the sole gameplay action that reduces body count; the other body
             // becomes the higher tier at its existing physical position.
             if(second.Arrived&&!first.Arrived){var temp=first;first=second;second=temp;}
+            visual=new MergeVisualData(first.Id,second.Id,tier,first.PositionPixels,second.PositionPixels,
+                first.Rotation,second.Rotation);
             first.Tier++;resultId=first.Id;
             struck.Remove(second);chamber.Remove(second);bodies.Remove(second);
             second.Shape.enabled=false;second.Body.simulated=false;UnityEngine.Object.Destroy(second.gameObject);

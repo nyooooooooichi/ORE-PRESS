@@ -76,6 +76,29 @@ namespace OrePress.Presentation
                 -Mathf.Cos(t*2*Mathf.PI)*1.7f)*envelope;
         }
 
+        // Two still-identifiable source sprites zip toward the real result body.
+        // The burst lasts long enough to read even on a slower screen.
+        public const float MergeGatherSeconds=.18f,MergeBurstSeconds=.30f;
+        public const float MergeVisualSeconds=MergeGatherSeconds+MergeBurstSeconds;
+        public static float MergeGatherFraction(float age)
+        {
+            float t=Mathf.Clamp01(age/MergeGatherSeconds);
+            return t*t*(2f-t);
+        }
+        public static Vector2 MergeSourcePosition(Vector2 start,Vector2 liveResult,float age)
+            =>Vector2.Lerp(start,liveResult,MergeGatherFraction(age));
+        public static float MergeBurstFraction(float age)
+            =>Mathf.Clamp01((age-MergeGatherSeconds)/MergeBurstSeconds);
+        public static float MergeBurstRadius(float age)
+        {
+            float t=MergeBurstFraction(age);
+            return FactoryPhysics.Radius*(.65f+2.1f*(1-(1-t)*(1-t)));
+        }
+        public static float MergeFlash(float age)
+        {
+            if(age<MergeGatherSeconds||age>=MergeVisualSeconds)return 0;
+            float t=MergeBurstFraction(age);return (1-t)*(1-t);
+        }
         public const float SpreadFactor=.65f;
         public readonly struct OrePose
         {
