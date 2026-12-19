@@ -22,9 +22,24 @@ namespace OrePress.Domain
             if (tierIndex < 0 || tierIndex >= MaxTier) throw new ArgumentOutOfRangeException(nameof(tierIndex));
             return (long)(Math.Pow(3, tierIndex));
         }
-        public static long BuyCost(int bought) => Cost(35, 1.22, bought);
-        public static long MergeCost(int tierIndex) => Cost(100, 1.9, tierIndex);
-        public static long SpeedCost(int level) => Cost(400, 1.8, level);
+        // The free starter does not increment bought. The first paid ore is $15.
+        // Keep early growth and then soften lifetime cost; the old exponential
+        // curve made the hundreds of purchases needed by higher tiers infeasible.
+        public const long FirstPaidOrePrice=15;
+        public static long BuyCost(int bought)
+        {
+            int n=Math.Max(0,bought);
+            const int knee=12;
+            double early=FirstPaidOrePrice*Math.Pow(1.22,Math.Min(n,knee));
+            double tail=Math.Pow(1+Math.Max(0,n-knee)/(double)knee,2.25);
+            return (long)Math.Min(MaxMoney,Math.Ceiling(early*tail));
+        }
+        // Merge gain triples each tier, so its cost scales with it rather than
+        // becoming dramatically cheaper relative to production at high tiers.
+        public static long MergeCost(int tierIndex) => Cost(30, 2.75, tierIndex);
+        // Remain a premium early upgrade (8x the first paid ore), but become
+        // a viable choice as the chamber's combined earnings grow.
+        public static long SpeedCost(int level) => Cost(120, 1.7, level);
         // Keep the original early curve. The old 320 ms clamp sold levels
         // with identical motion. Late grades shorten the motion in 10 ms steps.
         public static double CycleSeconds(int level) =>

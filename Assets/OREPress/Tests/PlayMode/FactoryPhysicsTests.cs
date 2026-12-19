@@ -42,6 +42,10 @@ namespace OrePress.Tests
                     Is.InRange(-.001f,FactoryPhysics.Skin+FactoryPhysics.ContactTolerance+.001f));
                 Assert.That(feedback.Apply(batch,model),Is.True);
                 Assert.That(feedback.Total,Is.EqualTo(1));
+                Assert.That(feedback.Credits.Count,Is.EqualTo(1));
+                Assert.That(feedback.Credits[0].Id,Is.EqualTo(e.Id));
+                Assert.That(feedback.Credits[0].Position,Is.EqualTo(e.Position));
+                Assert.That(feedback.Credits[0].Amount,Is.EqualTo(1));
                 Assert.That(feedback.Apply(batch,model),Is.False);
                 Assert.That(source.clip,Is.SameAs(feedback.StrikeClip));
             };
@@ -274,7 +278,7 @@ namespace OrePress.Tests
             yield return null;
         }
 
-        [UnityTest] public IEnumerator StackedMixedTiersPayOneCombinedAmountAndOneSound()
+        [UnityTest] public IEnumerator StackedMixedTiersPayPerOreAtItsPositionAndOneSound()
         {
             var state=new FactoryState{started=true,ores=new[]{2,1,1,0,0,0,0,0,0,0}};
             var model=new FactoryModel(state);var line=new FactoryPhysics();
@@ -307,7 +311,20 @@ namespace OrePress.Tests
                     Assert.That(side.Compression,Is.EqualTo(top.Compression).Within(.001f));
                     Assert.That(feedback.Apply(batch,model),Is.True);
                     Assert.That(feedback.Total,Is.EqualTo(13)); // 1 + 3 + 9; excluded ore gives nothing.
+                    Assert.That(feedback.Credits.Count,Is.EqualTo(3));
+                    long sum=0;
+                    for(int i=0;i<batch.Hits.Count;i++)
+                    {
+                        var hit=batch.Hits[i];var credit=feedback.Credits[i];
+                        Assert.That(credit.Id,Is.EqualTo(hit.Id));
+                        Assert.That(credit.Tier,Is.EqualTo(hit.Tier));
+                        Assert.That(credit.Position,Is.EqualTo(hit.Position));
+                        Assert.That(credit.Amount,Is.EqualTo(FactoryBalance.OreValue(hit.Tier)));
+                        sum+=credit.Amount;
+                    }
+                    Assert.That(sum,Is.EqualTo(feedback.Total));
                     Assert.That(feedback.Apply(batch,model),Is.False);
+                    Assert.That(feedback.Credits.Count,Is.EqualTo(3));
                     Assert.That(feedback.StrikePlays,Is.EqualTo(batches));
                 };
                 // Stop on the first hit so later natural rebound cannot invalidate the
@@ -447,6 +464,34 @@ namespace OrePress.Tests
         public void RewardTracksImpactWithoutClipping(float center,float expected)
         {
             Assert.That(PressVisuals.RewardLeft(center,204,520),Is.EqualTo(expected));
+        }
+
+        [Test] public void SingleRewardStartsAboveItsOwnOre()
+        {
+            var p=new Vector2(200,300);
+            var rect=PressVisuals.PlaceReward(p,42,24,520,500,new List<Rect>());
+            Assert.That(rect.center.x,Is.EqualTo(p.x).Within(.001f));
+            Assert.That(rect.yMax,Is.EqualTo(p.y-4).Within(.001f));
+        }
+
+        [TestCase(520,440)][TestCase(520,680)][TestCase(940,340)]
+        public void CrowdedRewardLabelsNeverOverlapAndStayInsideViewport(float w,float h)
+        {
+            var placed=new List<Rect>();
+            // Worst-case overlapping origins and mixed-value widths.
+            for(int i=0;i<FactoryPhysics.Capacity;i++)
+            {
+                float width=32+8*(i%9);
+                var anchor=new Vector2(w/2+(i%3-1)*2,h*.8f);
+                var rect=PressVisuals.PlaceReward(anchor,width,26,w,h,placed);
+                Assert.That(rect.xMin,Is.GreaterThanOrEqualTo(5-.001f));
+                Assert.That(rect.xMax,Is.LessThanOrEqualTo(w-5+.001f));
+                Assert.That(rect.yMin,Is.GreaterThanOrEqualTo(22-.001f));
+                Assert.That(rect.yMax,Is.LessThanOrEqualTo(h-5+.001f));
+                foreach(var other in placed)Assert.That(rect.Overlaps(other),Is.False);
+                placed.Add(rect);
+            }
+            Assert.That(placed.Count,Is.EqualTo(FactoryPhysics.Capacity));
         }
 
         [Test] public void StrikeTimingAndWaveformRemainBrief()

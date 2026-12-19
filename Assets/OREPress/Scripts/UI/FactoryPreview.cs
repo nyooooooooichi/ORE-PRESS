@@ -23,6 +23,7 @@ namespace OrePress
         static readonly Color Muted = new Color32(159,181,195,255);
         static readonly Color Gold = new Color32(250,192,74,255);
         static readonly Color Mint = new Color32(99,224,182,255);
+        static readonly Color RewardGreen = new Color32(117,250,130,255);
         static readonly Color Steel = new Color32(119,151,163,255);
         readonly List<Image> ores = new List<Image>();
         readonly List<RectTransform> oreFrames = new List<RectTransform>();
@@ -30,6 +31,13 @@ namespace OrePress
         int mergedId=-1;
         readonly List<Image> sparks = new List<Image>();
         readonly List<Image> mergeGlints = new List<Image>(4);
+        readonly List<Text> rewardLabels = new List<Text>(FactoryPhysics.Capacity);
+        readonly List<RectTransform> rewardLeaders = new List<RectTransform>(FactoryPhysics.Capacity);
+        readonly List<PressFeedback.OreCredit> rewardOrder = new List<PressFeedback.OreCredit>(FactoryPhysics.Capacity);
+        readonly List<Rect> rewardRects = new List<Rect>(FactoryPhysics.Capacity);
+        readonly List<Vector2> rewardAnchors = new List<Vector2>(FactoryPhysics.Capacity);
+        int laidOutStroke=-1;
+        const float RewardLife=.37f,RewardHeight=26f;
         readonly List<PressVisuals.OrePose> poses = new List<PressVisuals.OrePose>(FactoryPhysics.Capacity);
         readonly List<ImpactGrain> grains = new List<ImpactGrain>(FactoryPhysics.Capacity*2);
         const float GrainLife=.145f;
@@ -53,15 +61,13 @@ namespace OrePress
         bool inletBusy;
         string lastUpgrade="";
         bool buyPressed;
-        Vector2 lastCrushPosition;
-        long shownReward;
         bool incomeDirty,savePending;
         float incomeSaveAge;
         Font font;
         Texture2D roundedTexture;
         Sprite roundedSprite;
         RectTransform canvasRoot, root, factory, machine, ram, shaft, shaftHighlight, progress, overlay;
-        Text cash, stage, stageProgress, pickup, status, buyLabel, mergeLabel, speedLabel, shopLabel, evolutionLabel, saveWarning;
+        Text cash, stage, stageProgress, status, buyLabel, mergeLabel, speedLabel, shopLabel, evolutionLabel, saveWarning;
         Button buyButton, mergeButton, speedButton, shopButton, evolutionButton;
         float rewardAge=10, rootWidth, rootHeight, popupWidth;
         float frameX,frameY,frameScaleX,frameScaleY,progressWidth,factoryHeight;
@@ -125,6 +131,7 @@ namespace OrePress
             if(root!=null){root.gameObject.SetActive(false);Destroy(root.gameObject);}
             overlay=null;settings=false;modal="";
             ores.Clear();oreFrames.Clear();seams.Clear();sparks.Clear();mergeGlints.Clear();
+            rewardLabels.Clear();rewardLeaders.Clear();laidOutStroke=-1;
             root=new GameObject("Responsive Content",typeof(RectTransform)).GetComponent<RectTransform>();
             root.SetParent(canvasRoot,false);root.anchorMin=root.anchorMax=new Vector2(.5f,.5f);
             root.pivot=new Vector2(.5f,.5f);root.sizeDelta=new Vector2(rootWidth,rootHeight);
@@ -273,10 +280,23 @@ namespace OrePress
                 glint.rectTransform.pivot=new Vector2(.5f,.5f);
                 glint.gameObject.SetActive(false);mergeGlints.Add(glint);
             }
-            pickup=Label(factory,rewardAge<.37f&&shownReward>0?"+$"+FactoryBalance.Format(shownReward):"",
-                8,20,Mathf.Min(w-16,204),39,30,Gold,TextAnchor.MiddleCenter,FontStyle.Bold);
-            var shadow=pickup.gameObject.AddComponent<Shadow>();
-            shadow.effectColor=new Color(0,0,0,.9f);shadow.effectDistance=new Vector2(1.5f,-1.5f);
+            // Preallocate one local label per possible owned body. Leaders sit
+            // behind ALL labels and only appear if a crowded label was displaced.
+            for(int i=0;i<FactoryPhysics.Capacity;i++)
+            {
+                var leader=Box(factory,0,0,0,1.3f,RewardGreen);
+                leader.pivot=new Vector2(0,.5f);leader.gameObject.SetActive(false);
+                rewardLeaders.Add(leader);
+            }
+            for(int i=0;i<FactoryPhysics.Capacity;i++)
+            {
+                var label=Label(factory,"",0,0,60,RewardHeight,21,RewardGreen,
+                    TextAnchor.MiddleCenter,FontStyle.Bold);
+                label.horizontalOverflow=HorizontalWrapMode.Overflow;
+                var outline=label.gameObject.AddComponent<Outline>();
+                outline.effectColor=new Color(0,0,0,.97f);outline.effectDistance=new Vector2(1.7f,-1.7f);
+                label.gameObject.SetActive(false);rewardLabels.Add(label);
+            }
             // Only brief feedback/error text; no permanent rate/ore/status banner.
             status=Label(factory,"",10,h-32,w-20,26,17,TextColor,TextAnchor.MiddleCenter,FontStyle.Bold);
             status.gameObject.AddComponent<Shadow>().effectDistance=new Vector2(1,-1);
@@ -479,18 +499,12 @@ namespace OrePress
         void OnOreCrushed(FactoryPhysics.PressImpact impact)
         {
             // All ores in the footprint have already been marked for this exact
-            // physical stroke. Apply one total, one popup, and one exclusive sound.
+            // physical stroke. Apply each credit once, then local labels and one sound.
             bool alreadyClear=model.State.stageOneCleared;
             if(!feedback.Apply(impact,model))return;
             if(!alreadyClear&&model.State.stageOneCleared)clearAge=0;
-            shownReward=feedback.Total;lastCrushPosition=feedback.Position;
             rewardAge=0;incomeDirty=true;
             BuildGrains(impact);
-            if(pickup!=null)
-            {
-                pickup.text=shownReward>0?"+$"+FactoryBalance.Format(shownReward):"";
-                pickup.color=Gold;
-            }
         }
         void Update()
         {
@@ -601,23 +615,79 @@ namespace OrePress
                 spark.rectTransform.anchoredPosition=new Vector2(frameX+position.x*fx,-(frameY+position.y*fy));
                 Color tint=grain.Tint;tint.a=fade*.9f;spark.color=tint;
             }
-            // One aggregate amount is deliberately kept for maximum readability,
-            // replacing the same label on the next strike rather than stacking text.
-            float textFade=1-Mathf.Clamp01((rewardAge-.21f)/.16f);
-            pickup.color=new Color(Gold.r,Gold.g,Gold.b,textFade);
-            pickup.fontSize=Mathf.RoundToInt(Mathf.Lerp(30,36,1-Mathf.Clamp01(rewardAge/.12f)));
-            float impactY=frameY+lastCrushPosition.y*fy;
-            float popupY=Mathf.Clamp(impactY-Mathf.Max(82,fy*24+42)-Mathf.Min(rewardAge,.37f)*38,8,factoryHeight-43);
-            float popupX=PressVisuals.RewardLeft(frameX+lastCrushPosition.x*fx,
-                pickup.rectTransform.sizeDelta.x,factory.sizeDelta.x);
-            pickup.rectTransform.anchoredPosition=new Vector2(popupX,-popupY);
-            if(textFade<=0)pickup.text="";
+            RenderRewardLabels();
             status.text=clearAge<2.2f?"STAGE 1 CLEAR  ·  +"+FactoryBalance.StageOnePickaxeReward+" PICKAXE":
                 upgradeAge<1.15f?lastUpgrade:inletBusy?"INLET BUSY":
                 !model.State.started?"Tap ADD ORE to start":
                 model.State.bought==0&&model.State.stageIncome==0?"The press works automatically":
                 model.State.bought==0&&model.State.stageIncome<=4*FactoryBalance.OreValue(0)?"Each hit pays. Your ore stays.":"";
             ramImage.color=rewardAge<.038f?new Color(1f,.94f,.8f,1f):Color.white;
+        }
+        void LayoutRewardLabels()
+        {
+            rewardOrder.Clear();rewardRects.Clear();rewardAnchors.Clear();
+            foreach(var credit in feedback.Credits)
+                if(credit.Amount>0)rewardOrder.Add(credit);
+            // Lay out highest/leftmost contacts first; every label retains its
+            // own ID/amount/position even when several origins overlap.
+            rewardOrder.Sort((a,b)=>{
+                int y=a.Position.y.CompareTo(b.Position.y);
+                return y!=0?y:a.Position.x.CompareTo(b.Position.x);
+            });
+            float roomW=factory.sizeDelta.x,roomH=factoryHeight-36f;
+            for(int i=0;i<rewardOrder.Count;i++)
+            {
+                var credit=rewardOrder[i];
+                var label=rewardLabels[i];
+                label.text="+$"+FactoryBalance.Format(credit.Amount);
+                float width=Mathf.Clamp(Mathf.Ceil(label.preferredWidth+8),32f,150f);
+                // Anchor at the actual ore's top at contact, never the batch centroid.
+                Vector2 anchor=new Vector2(frameX+credit.Position.x*frameScaleX,
+                    frameY+(credit.Position.y-FactoryPhysics.Radius)*frameScaleY);
+                Rect rect=PressVisuals.PlaceReward(anchor,width,RewardHeight,roomW,roomH,rewardRects);
+                rewardRects.Add(rect);rewardAnchors.Add(anchor);
+                label.rectTransform.sizeDelta=rect.size;
+            }
+            laidOutStroke=feedback.LastStrokeId;
+        }
+        void RenderRewardLabels()
+        {
+            if(feedback==null)return;
+            if(laidOutStroke!=feedback.LastStrokeId&&rewardAge<RewardLife)LayoutRewardLabels();
+            float alpha=1-Mathf.Clamp01((rewardAge-.22f)/(RewardLife-.22f));
+            float rise=Mathf.Min(rewardAge,RewardLife)*40f;
+            for(int i=0;i<rewardLabels.Count;i++)
+            {
+                var label=rewardLabels[i];var leader=rewardLeaders[i];
+                bool show=rewardAge<RewardLife&&i<rewardRects.Count;
+                if(label.gameObject.activeSelf!=show)label.gameObject.SetActive(show);
+                if(!show)
+                {
+                    if(leader.gameObject.activeSelf)leader.gameObject.SetActive(false);
+                    continue;
+                }
+                Rect rect=rewardRects[i];
+                label.rectTransform.anchoredPosition=new Vector2(rect.x,-rect.y+rise);
+                Color tint=Color.Lerp(RewardGreen,PressVisuals.ParticleColor(rewardOrder[i].Tier,true),.12f);
+                tint.a=alpha;label.color=tint;
+                Vector2 anchor=rewardAnchors[i];
+                Vector2 end=new Vector2(rect.center.x,Mathf.Clamp(anchor.y,rect.y-rise,rect.yMax-rise));
+                // Most labels are close enough to need no line. For crowded piles,
+                // briefly connect a displaced label to its exact origin.
+                Vector2 delta=end-anchor;
+                bool connect=rewardAge<.20f&&
+                    (Mathf.Abs(rect.center.x-anchor.x)>14f||
+                     Mathf.Abs(rect.yMax-anchor.y)>20f);
+                if(leader.gameObject.activeSelf!=connect)leader.gameObject.SetActive(connect);
+                if(connect)
+                {
+                    leader.sizeDelta=new Vector2(delta.magnitude,1.3f);
+                    leader.anchoredPosition=new Vector2(anchor.x,-anchor.y);
+                    leader.localRotation=Quaternion.Euler(0,0,-Mathf.Atan2(delta.y,delta.x)*Mathf.Rad2Deg);
+                    tint.a=.35f*(1-Mathf.Clamp01(rewardAge/.20f));
+                    leader.GetComponent<Image>().color=tint;
+                }
+            }
         }
         bool Persist()
         {
