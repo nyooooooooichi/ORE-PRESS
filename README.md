@@ -9,7 +9,7 @@ A 2D pixel art incremental factory game by NOVA studios.
 - Engine: Unity 6 / C#
 - Status: Unity 6.7 foundation + development-only first factory preview (Unity validation pending)
 
-## Gameplay review · v0.9
+## Gameplay review · v0.10
 
 [Research](docs/GAME_RESEARCH.md) · [Analysis](docs/GAME_ANALYSIS.md) · [Lessons](docs/GAME_LEARNINGS.md) · [Experiments and scores](docs/IMPROVEMENT_LOG.md) · [Roadmap](docs/DEVELOPMENT_ROADMAP.md)
 

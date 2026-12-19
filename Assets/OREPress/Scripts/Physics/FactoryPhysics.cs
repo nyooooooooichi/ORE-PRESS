@@ -13,9 +13,10 @@ namespace OrePress.Physics
         public const int Capacity = 20;
         public const float PixelsToWorld = .05f;
         public const float RoomWidth = 300f;
-        public const float OreDiameter = 13.6f;
+        public const float OreDiameter = 20f;
+        public const float NormalGravity = 2.2f;
         public const float Radius = OreDiameter * .5f;
-        public const float PressLeft = 64f, PressRight = 295f;
+        public const float PressLeft = 78f, PressRight = 295f;
         public const float PressCenterX = (PressLeft + PressRight) * .5f;
         public const float PressWidth = PressRight - PressLeft;
         public const float PressHeight = 24f;
@@ -33,8 +34,10 @@ namespace OrePress.Physics
         public const float BraceGap = 3.6f;
         public const float RestoreSpacing = OreDiameter + .65f;
         public static int BedRowCapacity => Mathf.FloorToInt((ReceiverEnd.x-ReceiverStart.x-4f)/RestoreSpacing);
-        public static float BraceSeconds(float cycle) => Mathf.Clamp(cycle*.045f,.025f,.047f);
-        public static float ImpactSeconds(float cycle) => Mathf.Clamp(cycle*.054f,.042f,.064f);
+        public static float BraceSeconds(float cycle) => Mathf.Clamp(cycle*.033f,.025f,.041f);
+        public static float ImpactSeconds(float cycle) => Mathf.Clamp(cycle*.075f,.058f,.090f);
+        // A real visible continuation of the downward stroke after first contact.
+        public static float SquashSeconds(float cycle) => Mathf.Clamp(cycle*.031f,.025f,.039f);
         // Allocate one whole solver step per late grade, alternating descent
         // and lift. A fractional reduction alone disappears at 120 Hz.
         static int FastSteps(float cycle) => Mathf.Clamp(Mathf.FloorToInt((.32f-cycle)*100f+.5f),0,8);
@@ -42,26 +45,27 @@ namespace OrePress.Physics
             (.32f*.30f - (FastSteps(cycle)/2)*FixedStep);
         public static float LiftSeconds(float cycle) => cycle>=.32f ? cycle*.33f :
             (.32f*.33f - ((FastSteps(cycle)+1)/2)*FixedStep);
-        static float WaitSeconds(float cycle) => Mathf.Max(.32f,cycle)*.09f;
+        // Even maximum speed keeps a short pocket of time for a visible hop.
+        static float WaitSeconds(float cycle) => Mathf.Max(.080f,cycle*.09f);
         // Keep the 27x6 belt run. The wider exit and higher guard tip
         // prevent two circles bridging the belt lip and the vertical shield.
         public static readonly Vector2 FeedStart = new Vector2(3,99+InletOffsetY);
         public static readonly Vector2 FeedEnd = new Vector2(30,105+InletOffsetY);
         public static readonly Vector2 GuideStart = new Vector2(5,118+InletOffsetY);
-        public static readonly Vector2 GuideEnd = new Vector2(63,FloorY);
+        public static readonly Vector2 GuideEnd = new Vector2(77,FloorY);
         public static readonly Vector2 ReceiverStart = GuideEnd;
         public static readonly Vector2 ReceiverEnd = new Vector2(296,FloorY);
-        public static readonly Vector2 LeftWallStart = new Vector2(3,33+InletOffsetY), LeftWallEnd = new Vector2(3,124+InletOffsetY);
+        public static readonly Vector2 LeftWallStart = new Vector2(3,46), LeftWallEnd = new Vector2(3,124+InletOffsetY);
         public static readonly Vector2 RightWallStart = new Vector2(298,43), RightWallEnd = new Vector2(298,FloorY+8);
-        public static readonly Vector2 ShieldStart = new Vector2(62,29+InletOffsetY), ShieldEnd = new Vector2(62,87+InletOffsetY);
-        public static readonly Vector2 GuardStart = new Vector2(3,29+InletOffsetY), GuardEnd = new Vector2(61,29+InletOffsetY);
+        public static readonly Vector2 ShieldStart = new Vector2(75,42), ShieldEnd = new Vector2(75,127);
+        public static readonly Vector2 GuardStart = new Vector2(3,42), GuardEnd = new Vector2(74,42);
         // Larger circles are kept clear of the inlet guard, belt and vertical shield.
         // Three columns have room for the full physical diameter, even during rapid buys.
         static readonly Vector2[] Entry = {
-            new Vector2(13,87+InletOffsetY),new Vector2(29,87+InletOffsetY),new Vector2(45,87+InletOffsetY),
-            new Vector2(13,72+InletOffsetY),new Vector2(29,72+InletOffsetY),new Vector2(45,72+InletOffsetY),
-            new Vector2(13,57+InletOffsetY),new Vector2(29,57+InletOffsetY),new Vector2(45,57+InletOffsetY),
-            new Vector2(13,42+InletOffsetY),new Vector2(29,42+InletOffsetY),new Vector2(45,42+InletOffsetY)
+            new Vector2(16,128),new Vector2(39,128),new Vector2(61,128),
+            new Vector2(16,105),new Vector2(39,105),new Vector2(61,105),
+            new Vector2(16,82),new Vector2(39,82),new Vector2(61,82),
+            new Vector2(16,59),new Vector2(39,59),new Vector2(61,59)
         };
         public struct CrushEvent
         {
@@ -96,7 +100,7 @@ namespace OrePress.Physics
         readonly Rigidbody2D ram;
         readonly BoxCollider2D ramShape;
         Stroke stroke;
-        float accumulator, phaseTime, impactRamY, approachStartY, recoverySeconds;
+        float accumulator, phaseTime, impactRamY, approachStartY, recoverySeconds, squeezeSeconds;
         int nextId=1, strokeId;
         bool released, disposed;
         public IReadOnlyList<OreBody> Active => bodies;
@@ -159,7 +163,7 @@ namespace OrePress.Physics
         {
             var go=CreateObject("Ore "+nextId,position);
             var rb=go.AddComponent<Rigidbody2D>();
-            rb.mass=.55f;rb.gravityScale=2.2f;rb.linearDamping=.14f;rb.angularDamping=.14f;
+            rb.mass=.55f;rb.gravityScale=NormalGravity;rb.linearDamping=.14f;rb.angularDamping=.14f;
             rb.collisionDetectionMode=CollisionDetectionMode2D.Continuous;rb.interpolation=RigidbodyInterpolation2D.None;
             var shape=go.AddComponent<CircleCollider2D>();
             shape.radius=Radius*PixelsToWorld;shape.sharedMaterial=oreMaterial;
@@ -221,32 +225,32 @@ namespace OrePress.Physics
             while(accumulator>=FixedStep&&steps++<16)
             {
                 accumulator-=FixedStep;
-                bool striking=stroke==Stroke.Strike;
+                bool wasImpact=stroke==Stroke.Impact;
+                float previousAge=phaseTime;
                 Step(cycle);
                 // A slow display frame can otherwise consume the entire flat pose.
                 // Keep pending solver time; never manufacture another hit or reward.
-                if(striking&&stroke==Stroke.Impact&&accumulator>=ImpactSeconds(cycle))break;
+                if(wasImpact&&stroke==Stroke.Impact&&previousAge<squeezeSeconds&&phaseTime>=squeezeSeconds&&
+                    accumulator>=ImpactSeconds(cycle)-phaseTime)break;
             }
         }
-        // A press visual holds flat exactly while the head is in its impact phase;
-        // recovery begins only when the physical head starts retracting.
+        // First contact starts the squeeze; hold flat after the short travel.
+        // Recovery begins only when the physical head starts retracting.
         internal float CompressionFor(OreBody ore)
         {
             if(ore.LastStroke!=strokeId||ore.Hits==0)return 1f;
-            if(stroke==Stroke.Impact)return OreBody.MinimumCompression;
+            if(stroke==Stroke.Impact)return OreBody.SqueezeAt(phaseTime,squeezeSeconds);
             if(stroke==Stroke.Up)return OreBody.CompressionAt(OreBody.CompressionHold+phaseTime,recoverySeconds);
             return 1f;
         }
-        // A wider ore cannot fit all 20 in one line. Restore a non-overlapping
-        // staggered second row, then let the live solver settle and distribute it.
+        // Use complete non-overlapping rows, including a full second row.
+        // Never duplicate an upper-row slot when capacity exceeds the first row.
         public static Vector2 RestorePosition(int index,int count)
         {
-            int lower=Mathf.Min(count,BedRowCapacity),upper=count-lower;
-            float y=FloorY-Radius-.12f;
-            if(index<lower)return new Vector2(TargetX(index,lower),y);
-            int slot=Mathf.Clamp(Mathf.FloorToInt((index-lower+.5f)*(lower-1)/upper),0,lower-2);
-            float x=(TargetX(slot,lower)+TargetX(slot+1,lower))*.5f;
-            return new Vector2(x,y-OreDiameter-.65f);
+            int row=index/BedRowCapacity,slot=index%BedRowCapacity;
+            int rowCount=Mathf.Min(count-row*BedRowCapacity,BedRowCapacity);
+            float y=FloorY-Radius-.12f-row*RestoreSpacing;
+            return new Vector2(TargetX(slot,rowCount),y);
         }
         public static float TargetX(int index,int count)
         {
@@ -268,19 +272,29 @@ namespace OrePress.Physics
             {
                 var p=ore.PositionPixels;
                 ore.RollRemaining=Mathf.Max(0,ore.RollRemaining-FixedStep);
-                // With a packed bottom row the incoming circle can wedge against
-                // the first resident just outside the payable footprint. Roll it
-                // over the lip with a physical impulse while the head is clear.
-                if(bodies.Count>BedRowCapacity && p.x<ReceiverStart.x && p.x>=ReceiverStart.x-Radius &&
-                    p.y>FloorY-OreDiameter*1.25f && ore.Body.linearVelocity.sqrMagnitude<.16f &&
-                    RamY+PressHeight*.5f<FloorY-3*OreDiameter)
+                ore.LipAssistRemaining=Mathf.Max(0,ore.LipAssistRemaining-FixedStep);
+                if(ore.ReboundRemaining>0)
                 {
-                    ore.Body.AddForce(new Vector2(1.05f,5.9f)*ore.Body.mass,ForceMode2D.Impulse);
+                    ore.ReboundRemaining=Mathf.Max(0,ore.ReboundRemaining-FixedStep);
+                    if(ore.ReboundRemaining<=0)ore.Body.gravityScale=NormalGravity;
+                }
+                // A larger ore can get held at the guide junction by a resident
+                // instead of touching the guide itself. Keep a forward assist in this
+                // small region, plus a rate-limited hop only with head clearance.
+                bool atLip=p.x<ReceiverStart.x&&p.x>=ReceiverStart.x-Radius*1.6f&&
+                    p.y>FloorY-OreDiameter*2.4f;
+                if(atLip&&bodies.Count>BedRowCapacity&&ore.LipAssistRemaining<=0&&
+                    ore.Body.linearVelocity.x<.65f&&Mathf.Abs(ore.Body.linearVelocity.y)<2.5f&&
+                    RamY+PressHeight*.5f<FloorY-OreDiameter*2.8f)
+                {
+                    ore.LipAssistRemaining=.22f;
+                    ore.Body.AddForce(new Vector2(2.4f,7.7f)*ore.Body.mass,ForceMode2D.Impulse);
                 }
                 if(p.x>=ReceiverStart.x-Radius*.25f&&p.x<=ReceiverEnd.x&&p.y>FloorY-3*OreDiameter)
                     chamber.Add(ore);
                 else if(ore.Shape.IsTouching(feed))Drive(ore.Body,3.6f,17f);
                 else if(ore.Shape.IsTouching(guide))Drive(ore.Body,3.0f,14f);
+                if(atLip)Drive(ore.Body,2.8f,10f);
             }
             // Physically distribute the pile over a wide bed, avoiding a jam at the
             // bottom of the guide. Apply forces only; never snap ore positions to slots.
@@ -301,7 +315,7 @@ namespace OrePress.Physics
                 {
                     // Weak centering is enough to keep the bounce in the bed.
                     // It must not cancel the actual horizontal collision motion.
-                    Drive(ore.Body,vx,crowded?2.8f:1.4f);
+                    Drive(ore.Body,vx,crowded?2.4f:.85f);
                 }
                 else Drive(ore.Body,vx,crowded?7f:12f);
             }
@@ -341,7 +355,7 @@ namespace OrePress.Physics
                 // entry, never delete it or award a coin for recovery.
                 if((p.y>FloorY+60||p.x<-20||p.x>RoomWidth+20)&&FindEntry(out var entry,ore))
                 {
-                    ore.Body.position=ToWorld(entry);ore.Body.linearVelocity=Vector2.zero;ore.Body.angularVelocity=0;ore.Arrived=false;
+                    ore.Body.position=ToWorld(entry);ore.Body.linearVelocity=Vector2.zero;ore.Body.angularVelocity=0;ore.Body.gravityScale=NormalGravity;ore.ReboundRemaining=0;ore.RollRemaining=0;ore.LipAssistRemaining=0;ore.Arrived=false;
                 }
             }
         }
@@ -425,6 +439,7 @@ namespace OrePress.Physics
                 {anchor=ore;firstSurface=surface;}
             }
             impactRamY=RamY;released=false;phaseTime=0;
+            squeezeSeconds=SquashSeconds(cycle);
             recoverySeconds=Mathf.Min(OreBody.CompressionRecovery,LiftSeconds(cycle)*.55f);
             if(anchor==null){stroke=Stroke.Up;return;}
             var hits=new List<CrushEvent>(bodies.Count);
@@ -437,23 +452,38 @@ namespace OrePress.Physics
             stroke=Stroke.Impact;
             Crushed?.Invoke(new PressImpact(strokeId,hits.ToArray(),anchor.PositionPixels));
         }
-        // Desired velocity in world units/s; side bias protects the proven infeed
-        // geometry. The available flight window and density bound the vertical kick.
-        public static Vector2 ReboundVelocity(float x,int id,int stroke,int count,float cycle,float liftAge)
+        // A short physical bounce uses a faster gravity during its flight only.
+        // This allows a readable arc even at high press grades, without teleporting,
+        // extending an ordinary stroke until the ore happens to settle, or extra pay.
+        public readonly struct ReboundPlan
+        {
+            public readonly Vector2 Velocity;
+            public readonly float GravityScale,Seconds;
+            public ReboundPlan(Vector2 velocity,float gravityScale,float seconds)
+            { Velocity=velocity;GravityScale=gravityScale;Seconds=seconds; }
+            public float IdealHeight => Velocity.y*Velocity.y/(2f*9.81f*GravityScale*PixelsToWorld);
+        }
+        public static ReboundPlan PlanRebound(float x,int id,int stroke,int count,float cycle,float liftAge)
         {
             bool crowded=count>BedRowCapacity;
             float direction=(id+stroke)%2==0?1f:-1f;
-            float left=ReceiverStart.x+Radius*2.6f,right=ReceiverEnd.x-Radius*2.6f;
+            float left=ReceiverStart.x+Radius*2.2f,right=ReceiverEnd.x-Radius*2.2f;
             if(x<left)direction=1;
             else if(x>right)direction=-1;
             float tempo=Mathf.Clamp01((cycle-.24f)/(1.25f-.24f));
-            float side=crowded?Mathf.Lerp(.65f,1.05f,tempo):Mathf.Lerp(.9f,1.85f,tempo);
-            float available=Mathf.Max(0,LiftSeconds(cycle)-liftAge)+WaitSeconds(cycle)+ApproachSeconds(cycle)*.65f;
-            float gravity=9.81f*2.2f;
-            float maxUp=gravity*.43f*available;
-            float up=Mathf.Min(maxUp,(crowded?2.8f:5.0f)+(id%3)*.15f);
-            return new Vector2(direction*side,Mathf.Max(0,up));
+            float side=crowded?Mathf.Lerp(.9f,1.4f,tempo):Mathf.Lerp(1.45f,3.0f,tempo);
+            // Leave a margin before the next descent reaches an ore; use a shared
+            // launch arc for crowded rows rather than uneven large vertical kicks.
+            float available=Mathf.Max(0,LiftSeconds(cycle)-liftAge)+WaitSeconds(cycle)+ApproachSeconds(cycle)*.62f;
+            float flight=Mathf.Clamp(available*.90f,.09f,.57f);
+            float height=crowded?Mathf.Lerp(7f,16f,tempo):Mathf.Lerp(11f,34f,tempo);
+            float gravity=Mathf.Clamp(8f*height*PixelsToWorld/(flight*flight),NormalGravity*9.81f,18f*9.81f);
+            float up=Mathf.Min(gravity*flight*.5f,Mathf.Sqrt(2f*gravity*height*PixelsToWorld));
+            // Prevent exceptional crowded launches from entering the upper inlet.
+            return new ReboundPlan(new Vector2(direction*side,up),gravity/9.81f,2f*up/gravity+FixedStep*2);
         }
+        public static Vector2 ReboundVelocity(float x,int id,int stroke,int count,float cycle,float liftAge) =>
+            PlanRebound(x,id,stroke,count,cycle,liftAge).Velocity;
         void Retract(float cycle)
         {
             // Fast initial lift, easing to home. Never lower the ram during return.
@@ -464,13 +494,15 @@ namespace OrePress.Physics
             // with actual velocity. With space, they hop and roll; dense beds and
             // rapid speed grades use lower hops, preserving the next contact window.
             if(!released&&phaseTime>=recoverySeconds&&
-                (RamY<=impactRamY-18f||RamY<=PressHomeY+.01f))
+                (RamY<=impactRamY-28f||RamY<=PressHomeY+.01f))
             {
                 released=true;
                 foreach(var ore in struck)
                     if(ore!=null)
                     {
-                        Vector2 release=ReboundVelocity(ore.PositionPixels.x,ore.Id,strokeId,bodies.Count,cycle,phaseTime);
+                        var plan=PlanRebound(ore.PositionPixels.x,ore.Id,strokeId,bodies.Count,cycle,phaseTime);
+                        Vector2 release=plan.Velocity;
+                        ore.Body.gravityScale=plan.GravityScale;ore.ReboundRemaining=plan.Seconds;
                         Vector2 velocity=ore.Body.linearVelocity;
                         // Aim for a bounded launch rather than accumulating impulses
                         // across strokes. A falling body is not pulled farther down.
@@ -478,7 +510,7 @@ namespace OrePress.Physics
                         ore.Body.AddForce(delta*ore.Body.mass,ForceMode2D.Impulse);
                         float roll=-release.x/(Radius*PixelsToWorld)*Mathf.Rad2Deg;
                         ore.Body.angularVelocity=Mathf.Lerp(ore.Body.angularVelocity,roll,.65f);
-                        ore.RollRemaining=bodies.Count>BedRowCapacity?.13f:.32f;
+                        ore.RollRemaining=plan.Seconds+(bodies.Count>BedRowCapacity?.06f:.18f);
                     }
             }
             if(RamY<=PressHomeY+.01f&&(released||struck.Count==0)){stroke=Stroke.Waiting;phaseTime=0;}

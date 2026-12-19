@@ -22,7 +22,7 @@ namespace OrePress.Presentation
                 -Mathf.Cos(t*2*Mathf.PI)*1.7f)*envelope;
         }
 
-        public const float SpreadFactor=.50f;
+        public const float SpreadFactor=.65f;
         public readonly struct OrePose
         {
             public readonly Vector2 Center;

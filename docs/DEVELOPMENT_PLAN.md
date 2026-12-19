@@ -6,6 +6,8 @@ Update 2026-12-19 · v0.8 fixes burst and gradual feeding, speed progression, pr
 
 Update 2026-12-19 · v0.9 adds the livelier rebound, taller press frame and short impact/merge feedback. The approved $1 starting payout is unchanged from the preceding balance commit. Unity gate remains open.
 
+Update 2026-12-19 · v0.10 trial increases physical ore diameter, entry width, squash depth and rebound height; adds rounded interface chrome. The 20-body cap, payout and save schema stay unchanged. Unity validation remains open.
+
 ## Technology direction
 - Unity 6, C#, 2D portrait. Select and pin an exact installed Unity 6 patch and compatible packages when the actual editor can initialize the project. Commit generated project settings and Unity .meta files; never hand-fabricate editor version or generated metadata.
 - Keep simulation, economy, progression and gacha in testable C# domain code without scene or SDK dependencies. Separate UI and visual animation from economic state.

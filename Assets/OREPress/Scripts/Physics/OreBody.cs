@@ -14,11 +14,19 @@ namespace OrePress.Physics
         public int Hits { get; internal set; }
         internal FactoryPhysics Owner { get; set; }
         internal float RollRemaining { get; set; }
-        // Snap inward at contact and hold until the press starts its return;
+        internal float ReboundRemaining { get; set; }
+        internal float LipAssistRemaining { get; set; }
+        // Continue inward briefly at contact, then hold until the press starts its return;
         // the recovery curve then restores the original shape. The physical circle and the ore identity never change.
-        public const float MinimumCompression=.43f;
+        public const float MinimumCompression=.28f;
+        public const float ContactCompression=.86f;
+        public static float SqueezeAt(float age,float duration)
+        {
+            float t=Mathf.Clamp01(age/Mathf.Max(.001f,duration));
+            return Mathf.Lerp(ContactCompression,MinimumCompression,1-(1-t)*(1-t));
+        }
         public const float CompressionHold=.060f;
-        public const float CompressionRecovery=.105f;
+        public const float CompressionRecovery=.075f;
         public static float CompressionAt(float age,float recoverySeconds=CompressionRecovery)
         {
             float t=Mathf.Clamp01((age-CompressionHold)/Mathf.Max(.001f,recoverySeconds));
