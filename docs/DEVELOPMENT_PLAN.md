@@ -4,6 +4,8 @@ Date: 2026-12-18. Unity 6.7 LTS (6000.7.0f1) project initialized by the owner an
 
 Update 2026-12-19 · v0.8 fixes burst and gradual feeding, speed progression, presentation and write failure behavior. [External checks](IMPROVEMENT_LOG.md) do not close the Unity validation gate. See [roadmap](DEVELOPMENT_ROADMAP.md).
 
+Update 2026-12-19 · v0.9 adds the livelier rebound, taller press frame and short impact/merge feedback. The approved $1 starting payout is unchanged from the preceding balance commit. Unity gate remains open.
+
 ## Technology direction
 - Unity 6, C#, 2D portrait. Select and pin an exact installed Unity 6 patch and compatible packages when the actual editor can initialize the project. Commit generated project settings and Unity .meta files; never hand-fabricate editor version or generated metadata.
 - Keep simulation, economy, progression and gacha in testable C# domain code without scene or SDK dependencies. Separate UI and visual animation from economic state.

@@ -41,7 +41,7 @@ namespace OrePress.Tests
                 Assert.That(FactoryPhysics.ContactY(batch.AnchorPosition)-(line.RamY+FactoryPhysics.PressHeight*.5f),
                     Is.InRange(-.001f,FactoryPhysics.Skin+FactoryPhysics.ContactTolerance+.001f));
                 Assert.That(feedback.Apply(batch,model),Is.True);
-                Assert.That(feedback.Total,Is.EqualTo(10));
+                Assert.That(feedback.Total,Is.EqualTo(1));
                 Assert.That(feedback.Apply(batch,model),Is.False);
                 Assert.That(source.clip,Is.SameAs(feedback.StrikeClip));
             };
@@ -57,7 +57,7 @@ namespace OrePress.Tests
                 Assert.That(Vector2.Distance(initial,original.PositionPixels),Is.GreaterThan(.1f));
                 yield return RunFor(line,10);
                 Assert.That(events.Count,Is.GreaterThanOrEqualTo(3));
-                Assert.That(model.State.cash,Is.EqualTo(events.Count*10));
+                Assert.That(model.State.cash,Is.EqualTo(events.Count));
                 Assert.That(line.Active.Count,Is.EqualTo(1));
                 Assert.That(line.Active[0],Is.SameAs(original));
                 Assert.That(original.Hits,Is.EqualTo(events.Count));
@@ -69,6 +69,59 @@ namespace OrePress.Tests
             }
             finally{feedback.Dispose();UnityEngine.Object.Destroy(audioGo);line.Dispose();}
             yield return null;
+        }
+
+        [UnityTest] public IEnumerator ReboundMovesTheSameOreAndDoesNotPayOnRelease()
+        {
+            var line=new FactoryPhysics();float cycle=(float)FactoryBalance.CycleSeconds(0);
+            try
+            {
+                line.RestoreInventory(new[]{1,0,0,0,0,0,0,0,0,0});
+                var ore=line.Active[0];int hits=0;
+                line.Crushed+=batch=>hits++;
+                for(int tick=0;tick<360&&hits==0;tick++)
+                    line.Advance(FactoryPhysics.FixedStep,cycle);
+                Assert.That(hits,Is.EqualTo(1));
+                Vector2 impact=ore.PositionPixels;
+                float hop=0,roll=0;
+                for(int tick=0;tick<180&&hits==1;tick++)
+                {
+                    line.Advance(FactoryPhysics.FixedStep,cycle);
+                    if(hits!=1)break;
+                    if(ore.Compression<.999f)
+                        Assert.That(ore.PositionPixels.y,Is.GreaterThanOrEqualTo(impact.y-2));
+                    else
+                    {
+                        hop=Mathf.Max(hop,impact.y-ore.PositionPixels.y);
+                        roll=Mathf.Max(roll,Mathf.Abs(ore.PositionPixels.x-impact.x));
+                    }
+                    Assert.That(ore.Hits,Is.EqualTo(1));
+                    if(tick%30==0)yield return null;
+                }
+                Assert.That(hop,Is.GreaterThan(6f));
+                Assert.That(roll,Is.GreaterThan(6f));
+                Assert.That(hits,Is.EqualTo(2));
+                Assert.That(line.Active.Count,Is.EqualTo(1));
+                Assert.That(line.Active[0],Is.SameAs(ore));
+                Assert.That(line.MaximumVisibleOverlap,Is.LessThanOrEqualTo(.15f));
+            }
+            finally{line.Dispose();}
+            yield return null;
+        }
+
+        [Test] public void ReboundScalesWithDensityAndSpeedAndTurnsAwayFromEdges()
+        {
+            var slow=FactoryPhysics.ReboundVelocity(180,1,1,1,1.25f,.105f);
+            var fast=FactoryPhysics.ReboundVelocity(180,1,1,1,.24f,.04f);
+            var dense=FactoryPhysics.ReboundVelocity(180,1,1,20,1.25f,.105f);
+            Assert.That(slow.y,Is.GreaterThan(4.5f));
+            Assert.That(fast.y,Is.LessThan(slow.y));
+            Assert.That(dense.y,Is.LessThan(slow.y));
+            Assert.That(FactoryPhysics.ReboundVelocity(180,1,2,1,1.25f,.105f).x,Is.LessThan(0));
+            Assert.That(FactoryPhysics.ReboundVelocity(65,1,2,1,1.25f,.105f).x,Is.GreaterThan(0));
+            Assert.That(FactoryPhysics.ReboundVelocity(289,1,1,1,1.25f,.105f).x,Is.LessThan(0));
+            Assert.That(PressVisuals.ImpactShake(0).magnitude,Is.LessThanOrEqualTo(2f));
+            Assert.That(PressVisuals.ImpactShake(.10f),Is.EqualTo(Vector2.zero));
         }
 
         [UnityTest] public IEnumerator RapidPaidAddsOnlyCreateOwnedOresAndMergeUpdatesBodyCount()
@@ -144,7 +197,7 @@ namespace OrePress.Tests
                 Assert.That(contacts.Count,Is.GreaterThan(first+20));
                 Assert.That(hitIds.Count,Is.EqualTo(20));
                 Assert.That(line.Active.Count,Is.EqualTo(20));
-                Assert.That(model.State.cash,Is.EqualTo(contacts.Count*10));
+                Assert.That(model.State.cash,Is.EqualTo(contacts.Count));
                 Assert.That(feedback.AcceptedStrikes,Is.EqualTo(batches));
                 Assert.That(feedback.StrikePlays,Is.EqualTo(audibleBatches));
                 int played=feedback.StrikePlays;long beforeMute=model.State.cash;
@@ -183,7 +236,7 @@ namespace OrePress.Tests
                     Assert.That(restored.Active.Count,Is.EqualTo(1));Assert.That(reopened.State.cash,Is.Zero);
                     restored.Crushed+=batch=>{foreach(var e in batch.Hits)reopened.CreditCrush(e.Tier);};
                     yield return RunFor(restored,6);
-                    Assert.That(reopened.State.cash,Is.GreaterThan(10));
+                    Assert.That(reopened.State.cash,Is.GreaterThan(1));
                     Assert.That(restored.Active.Count,Is.EqualTo(1));
                 }
                 finally{restored.Dispose();}
@@ -210,7 +263,7 @@ namespace OrePress.Tests
                 // settles it vertically. The fourth ore is still outside the receiver.
                 foreach(var ore in new[]{low,top,side})
                 {ore.Body.linearVelocity=Vector2.zero;ore.Body.constraints=RigidbodyConstraints2D.FreezePositionX;}
-                outside.Body.position=FactoryPhysics.ToWorld(new Vector2(14,60));
+                outside.Body.position=FactoryPhysics.ToWorld(new Vector2(14,60+FactoryPhysics.InletOffsetY));
                 outside.Body.linearVelocity=Vector2.zero;outside.Body.constraints=RigidbodyConstraints2D.FreezeAll;
                 int batches=0;
                 line.Crushed+=batch=>{
@@ -224,7 +277,7 @@ namespace OrePress.Tests
                     Assert.That(low.Compression,Is.EqualTo(top.Compression).Within(.001f));
                     Assert.That(side.Compression,Is.EqualTo(top.Compression).Within(.001f));
                     Assert.That(feedback.Apply(batch,model),Is.True);
-                    Assert.That(feedback.Total,Is.EqualTo(130)); // 10 + 30 + 90; excluded ore gives nothing.
+                    Assert.That(feedback.Total,Is.EqualTo(13)); // 1 + 3 + 9; excluded ore gives nothing.
                     Assert.That(feedback.Apply(batch,model),Is.False);
                     Assert.That(feedback.StrikePlays,Is.EqualTo(batches));
                 };
@@ -232,7 +285,7 @@ namespace OrePress.Tests
                 // deliberately stacked setup used for this assertion.
                 for(int step=0;step<360&&batches==0;step++)
                 {line.Advance(FactoryPhysics.FixedStep,1.25f);if(step%30==0)yield return null;}
-                Assert.That(batches,Is.EqualTo(1));Assert.That(model.State.cash,Is.EqualTo(130));
+                Assert.That(batches,Is.EqualTo(1));Assert.That(model.State.cash,Is.EqualTo(13));
                 Assert.That(line.Active.Count,Is.EqualTo(4));
                 Assert.That(outside.Hits,Is.Zero);
                 Assert.That(source.clip,Is.SameAs(feedback.StrikeClip));
@@ -301,7 +354,7 @@ namespace OrePress.Tests
                 line.Crushed+=batch=>{
                     foreach(var hit in batch.Hits)earned+=model.CreditCrush(hit.Tier);
                 };
-                for(int tick=0;tick<120*180&&!model.State.stageOneCleared;tick++)
+                for(int tick=0;tick<120*1800&&!model.State.stageOneCleared;tick++)
                 {
                     if(model.CanBuy&&line.CanAdd)
                     {
@@ -311,7 +364,7 @@ namespace OrePress.Tests
                         spent+=before-model.State.cash;
                     }
                     line.Advance(FactoryPhysics.FixedStep,1.25f);
-                    if(tick%120==0)yield return null;
+                    if(tick%600==0)yield return null;
                 }
                 Assert.That(model.State.stageOneCleared,Is.True);
                 Assert.That(model.State.pickaxe,Is.EqualTo(FactoryBalance.StageOnePickaxeReward));
@@ -379,6 +432,10 @@ namespace OrePress.Tests
         {
             Assert.That(Vector2.Distance(FactoryPhysics.FeedStart,FactoryPhysics.FeedEnd),Is.LessThan(32));
             Assert.That(FactoryPhysics.PressLeft-FactoryPhysics.FeedEnd.x,Is.GreaterThanOrEqualTo(30));
+            Assert.That(FactoryPhysics.PressHeight,Is.EqualTo(24));
+            Assert.That(FactoryPhysics.FrameHeight,Is.EqualTo(224));
+            Assert.That(FactoryPhysics.FloorY-FactoryPhysics.FeedEnd.y,Is.EqualTo(59));
+            Assert.That(FactoryPhysics.ShieldEnd.y-FactoryPhysics.FeedEnd.y,Is.EqualTo(-18));
             Assert.That(FactoryPhysics.GuideEnd,Is.EqualTo(FactoryPhysics.ReceiverStart));
             Assert.That(FactoryPhysics.BedRowCapacity,Is.LessThan(FactoryPhysics.Capacity));
             for(int count=1;count<=FactoryPhysics.Capacity;count++)
@@ -424,7 +481,7 @@ namespace OrePress.Tests
                 for(int step=0;step<720&&hits==0;step++)
                 {line.Advance(FactoryPhysics.FixedStep,1.25f);if(step%30==0)yield return null;}
                 Assert.That(hits,Is.EqualTo(1));
-                Assert.That(model.State.cash,Is.EqualTo(10));
+                Assert.That(model.State.cash,Is.EqualTo(1));
                 for(int step=0;step<120&&ore.Compression<.999f;step++)
                 {line.Advance(FactoryPhysics.FixedStep,1.25f);if(step%30==0)yield return null;}
                 Assert.That(ore.Compression,Is.EqualTo(1).Within(.001f));

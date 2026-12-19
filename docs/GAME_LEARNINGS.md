@@ -10,3 +10,5 @@ Start each iteration with [research](GAME_RESEARCH.md), [analysis](GAME_ANALYSIS
 6. Use palette-derived accents and small transient hints. Avoid permanent overlays above the bed. A cropped atlas and a recomposed contact frame cannot verify final Canvas alignment or finger readability.
 7. Avoid review-count or ad-frequency folklore. Validate player understanding and frustration before drawing retention conclusions. No payment or ad experiment should gate basic factory QA.
 8. In the next run, compare against the recorded baseline with the same timestep, acquisition strategy and price schedule. Record both regressions and improvements. Never substitute bridge results for an editor or device pass.
+
+9. After impact, return the visual shape before the physical launch. At high speed, limit vertical velocity by the remaining contact window; retain lateral roll instead of letting the ram chase airborne ore. Strong permanent slot-centering suppresses the very motion players want. Compare motion at one body and density 20, not just total income.

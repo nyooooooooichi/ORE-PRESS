@@ -12,6 +12,16 @@ namespace OrePress.Presentation
         public static float RewardLeft(float center,float labelWidth,float roomWidth) =>
             Mathf.Clamp(center-labelWidth*.5f,8,roomWidth-labelWidth-8);
 
+        // Brief, bounded recoil in design pixels. The UI stays fixed; only the
+        // chamber moves together with its colliders' rendered positions.
+        public static Vector2 ImpactShake(float age)
+        {
+            float t=Mathf.Clamp01(age/.095f);
+            float envelope=(1-t)*(1-t);
+            return new Vector2(Mathf.Sin(t*3*Mathf.PI)*.65f,
+                -Mathf.Cos(t*2*Mathf.PI)*1.7f)*envelope;
+        }
+
         public const float SpreadFactor=.50f;
         public readonly struct OrePose
         {
