@@ -8,9 +8,63 @@ namespace OrePress.Presentation
     // The live circle collider and physical ram stay at their safe contact positions.
     public static class PressVisuals
     {
-        // One label follows the hit centroid, with a safe inset at either edge.
+        // A safe inset at either edge for any local reward label.
         public static float RewardLeft(float center,float labelWidth,float roomWidth) =>
             Mathf.Clamp(center-labelWidth*.5f,8,roomWidth-labelWidth-8);
+
+        // Layout in top-left, positive-down viewport coordinates. Prefer the
+        // exact ore x and a spot just above it. In a crowd, search nearby clear
+        // lanes/columns and retain a leader to the actual contact point.
+        public static Rect PlaceReward(Vector2 anchor,float width,float height,
+            float roomWidth,float roomHeight,IReadOnlyList<Rect> placed)
+        {
+            const float leftMargin=5f,topMargin=22f,bottomMargin=5f,gap=3f;
+            float maxX=Mathf.Max(leftMargin,roomWidth-width-leftMargin);
+            float maxY=Mathf.Max(topMargin,roomHeight-height-bottomMargin);
+            float preferredX=Mathf.Clamp(anchor.x-width*.5f,leftMargin,maxX);
+            float preferredY=Mathf.Clamp(anchor.y-height-4f,topMargin,maxY);
+            Rect best=new Rect(preferredX,preferredY,width,height);
+            float bestScore=float.PositiveInfinity;
+            int rows=Mathf.CeilToInt(roomHeight/(height+gap))+1;
+            // Sample both directions, above first. Candidate x values include
+            // the nearest free edges of every already placed label in that lane.
+            for(int row=0;row<=rows*2;row++)
+            {
+                int offset=row==0?0:(row%2==1?-(row+1)/2:row/2);
+                float y=Mathf.Clamp(preferredY+offset*(height+gap),topMargin,maxY);
+                float dy=y-preferredY;
+                if(dy*dy>bestScore)continue;
+                TryRewardCandidate(preferredX,y,anchor,width,height,leftMargin,maxX,
+                    preferredY,placed,gap,ref best,ref bestScore);
+                if(bestScore<.001f)return best;
+                for(int i=0;i<placed.Count;i++)
+                {
+                    Rect other=placed[i];
+                    if(y>=other.yMax+gap||y+height+gap<=other.yMin)continue;
+                    TryRewardCandidate(other.xMin-width-gap,y,anchor,width,height,leftMargin,maxX,
+                        preferredY,placed,gap,ref best,ref bestScore);
+                    TryRewardCandidate(other.xMax+gap,y,anchor,width,height,leftMargin,maxX,
+                        preferredY,placed,gap,ref best,ref bestScore);
+                }
+            }
+            return best;
+        }
+        static void TryRewardCandidate(float x,float y,Vector2 anchor,float width,float height,
+            float minX,float maxX,float preferredY,IReadOnlyList<Rect> placed,float gap,
+            ref Rect best,ref float bestScore)
+        {
+            x=Mathf.Clamp(x,minX,maxX);
+            Rect candidate=new Rect(x,y,width,height);
+            for(int i=0;i<placed.Count;i++)
+            {
+                Rect r=placed[i];
+                if(candidate.xMin<r.xMax+gap-.001f&&candidate.xMax>r.xMin-gap+.001f&&
+                    candidate.yMin<r.yMax+gap-.001f&&candidate.yMax>r.yMin-gap+.001f)return;
+            }
+            float dx=candidate.center.x-anchor.x,dy=y-preferredY;
+            float score=dx*dx*1.5f+dy*dy+(y>preferredY?80:0);
+            if(score<bestScore){bestScore=score;best=candidate;}
+        }
 
         // Brief, bounded recoil in design pixels. The UI stays fixed; only the
         // chamber moves together with its colliders' rendered positions.

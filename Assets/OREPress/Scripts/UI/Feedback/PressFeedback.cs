@@ -1,12 +1,13 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using OrePress.Domain;
 using OrePress.Physics;
 
 namespace OrePress.Presentation
 {
-    // One batch -> one credited total, one visual notification and one monophonic
-    // sound. The coin is a quiet tail within the same original press clip.
+    // One batch -> one credited amount per ore and one monophonic sound.
+    // Per-ore display records use actual credited money, not a second payment.
     public sealed class PressFeedback : IDisposable
     {
         public const int SampleRate=24000;
@@ -20,6 +21,16 @@ namespace OrePress.Presentation
         public int StrikePlays {get;private set;}
         public long Total {get;private set;}
         public Vector2 Position {get;private set;}
+        public readonly struct OreCredit
+        {
+            public readonly int Id,Tier;
+            public readonly Vector2 Position;
+            public readonly long Amount;
+            public OreCredit(int id,int tier,Vector2 position,long amount)
+            {Id=id;Tier=tier;Position=position;Amount=amount;}
+        }
+        readonly List<OreCredit> credits=new List<OreCredit>(FactoryPhysics.Capacity);
+        public IReadOnlyList<OreCredit> Credits=>credits;
         public AudioClip StrikeClip=>strikeClip;
 
         public PressFeedback(AudioSource audio)
@@ -39,7 +50,12 @@ namespace OrePress.Presentation
             // pay or play again. The model still owns each ore's balance calculation.
             LastStrokeId=impact.StrokeId;AcceptedStrikes++;
             long before=model.State.cash;
-            foreach(var hit in impact.Hits)model.CreditCrush(hit.Tier);
+            credits.Clear();
+            foreach(var hit in impact.Hits)
+            {
+                long credited=model.CreditCrush(hit.Tier);
+                credits.Add(new OreCredit(hit.Id,hit.Tier,hit.Position,credited));
+            }
             Total=model.State.cash-before;
             Position=impact.Position;
             if(model.State.sound)
