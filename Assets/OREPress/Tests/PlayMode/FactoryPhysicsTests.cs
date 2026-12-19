@@ -137,10 +137,10 @@ namespace OrePress.Tests
                 line.RestoreInventory(model.State.ores);
                 Assert.That(line.Active.Count,Is.EqualTo(20));Assert.That(line.CanAdd,Is.False);
                 Assert.That(line.TryAddOre(0),Is.False);
-                yield return RunFor(line,12,.32f);
+                yield return RunFor(line,12,(float)FactoryBalance.CycleSeconds(FactoryBalance.MaxSpeed));
                 int first=contacts.Count;
                 Assert.That(first,Is.GreaterThan(20));
-                yield return RunFor(line,12,.32f);
+                yield return RunFor(line,12,(float)FactoryBalance.CycleSeconds(FactoryBalance.MaxSpeed));
                 Assert.That(contacts.Count,Is.GreaterThan(first+20));
                 Assert.That(hitIds.Count,Is.EqualTo(20));
                 Assert.That(line.Active.Count,Is.EqualTo(20));
@@ -149,7 +149,7 @@ namespace OrePress.Tests
                 Assert.That(feedback.StrikePlays,Is.EqualTo(audibleBatches));
                 int played=feedback.StrikePlays;long beforeMute=model.State.cash;
                 model.State.sound=false;feedback.Stop();
-                yield return RunFor(line,2,.32f);
+                yield return RunFor(line,2,(float)FactoryBalance.CycleSeconds(FactoryBalance.MaxSpeed));
                 Assert.That(model.State.cash,Is.GreaterThan(beforeMute));
                 Assert.That(feedback.StrikePlays,Is.EqualTo(played));
                 Assert.That(audioGo.GetComponents<AudioSource>().Length,Is.EqualTo(1));
@@ -240,6 +240,119 @@ namespace OrePress.Tests
             }
             finally{feedback.Dispose();UnityEngine.Object.Destroy(audioGo);line.Dispose();}
             yield return null;
+        }
+
+        [UnityTest] public IEnumerator EveryPurchasedOreClearsTheLipInBursts()
+        {
+            foreach(int level in new[]{0,FactoryBalance.MaxSpeed})
+            foreach(int stride in new[]{1,4,5,6,15,20})
+            {
+                var line=new FactoryPhysics();
+                try
+                {
+                    var paid=new HashSet<int>();
+                    line.Crushed+=batch=>{foreach(var hit in batch.Hits)paid.Add(hit.Id);};
+                    for(int tick=0;tick<1800+stride*FactoryPhysics.Capacity;tick++)
+                    {
+                        if(tick%stride==0&&line.Active.Count<FactoryPhysics.Capacity&&line.CanAdd)
+                            Assert.That(line.TryAddOre(0),Is.True);
+                        line.Advance(FactoryPhysics.FixedStep,(float)FactoryBalance.CycleSeconds(level));
+                        if(paid.Count==FactoryPhysics.Capacity)break;
+                        if(tick%120==0)yield return null;
+                    }
+                    Assert.That(line.Active.Count,Is.EqualTo(FactoryPhysics.Capacity));
+                    Assert.That(paid.Count,Is.EqualTo(FactoryPhysics.Capacity),"Level "+level+", stride "+stride);
+                    Assert.That(line.MaximumVisibleOverlap,Is.LessThanOrEqualTo(.15f));
+                }
+                finally{line.Dispose();}
+                yield return null;
+            }
+        }
+
+        [UnityTest] public IEnumerator EverySpeedLevelReducesTimeBetweenRealContacts()
+        {
+            int previous=int.MaxValue;
+            for(int level=0;level<=FactoryBalance.MaxSpeed;level++)
+            {
+                var line=new FactoryPhysics();
+                try
+                {
+                    line.RestoreInventory(new[]{1,0,0,0,0,0,0,0,0,0});
+                    int first=-1,last=-1,tick=0,hits=0;
+                    line.Crushed+=batch=>{if(first<0)first=tick;last=tick;hits++;};
+                    for(;tick<1200&&hits<6;tick++)
+                        line.Advance(FactoryPhysics.FixedStep,(float)FactoryBalance.CycleSeconds(level));
+                    Assert.That(hits,Is.EqualTo(6));
+                    Assert.That(last-first,Is.LessThan(previous),"Level "+level);
+                    previous=last-first;
+                }
+                finally{line.Dispose();}
+                yield return null;
+            }
+        }
+
+        [UnityTest] public IEnumerator GradualPurchasesCanFinishStageWithoutMerging()
+        {
+            var line=new FactoryPhysics();
+            var model=new FactoryModel();
+            try
+            {
+                long earned=0,spent=0;
+                line.Crushed+=batch=>{
+                    foreach(var hit in batch.Hits)earned+=model.CreditCrush(hit.Tier);
+                };
+                for(int tick=0;tick<120*180&&!model.State.stageOneCleared;tick++)
+                {
+                    if(model.CanBuy&&line.CanAdd)
+                    {
+                        long before=model.State.cash;
+                        Assert.That(model.AddOre(s=>s.IsValid()),Is.Not.EqualTo(AddOreResult.Rejected));
+                        Assert.That(line.TryAddOre(0),Is.True);
+                        spent+=before-model.State.cash;
+                    }
+                    line.Advance(FactoryPhysics.FixedStep,1.25f);
+                    if(tick%120==0)yield return null;
+                }
+                Assert.That(model.State.stageOneCleared,Is.True);
+                Assert.That(model.State.pickaxe,Is.EqualTo(FactoryBalance.StageOnePickaxeReward));
+                Assert.That(model.State.cash,Is.EqualTo(earned-spent));
+                Assert.That(model.State.stageIncome,Is.EqualTo(earned));
+                Assert.That(model.OreCount,Is.EqualTo(line.Active.Count));
+                foreach(var ore in line.Active)Assert.That(ore.Hits,Is.GreaterThan(0));
+            }
+            finally{line.Dispose();}
+            yield return null;
+        }
+
+        [UnityTest] public IEnumerator SlowFrameStillShowsTheContactAndRecoversTime()
+        {
+            var line=new FactoryPhysics();
+            try
+            {
+                line.RestoreInventory(new[]{1,0,0,0,0,0,0,0,0,0});
+                int strikes=0;
+                line.Crushed+=batch=>strikes++;
+                for(int i=0;i<100;i++)
+                {
+                    int before=strikes;
+                    line.Advance(.1f,(float)FactoryBalance.CycleSeconds(FactoryBalance.MaxSpeed));
+                    if(strikes>before)
+                    {
+                        Assert.That(strikes-before,Is.EqualTo(1));
+                        Assert.That(line.Active[0].Compression,Is.EqualTo(OreBody.MinimumCompression).Within(.001f));
+                    }
+                    if(i%20==0)yield return null;
+                }
+                Assert.That(strikes,Is.InRange(38,42));
+            }
+            finally{line.Dispose();}
+            yield return null;
+        }
+
+        [TestCase(0f,8f)][TestCase(260f,158f)][TestCase(520f,308f)]
+        public void RewardTracksImpactWithoutClipping(float center,float expected)
+        {
+            Assert.That(PressVisuals.RewardLeft(center,204,520),Is.EqualTo(expected));
         }
 
         [Test] public void StrikeTimingAndWaveformRemainBrief()

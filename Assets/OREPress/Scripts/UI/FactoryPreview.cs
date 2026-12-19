@@ -26,6 +26,8 @@ namespace OrePress
         static readonly Color Steel = new Color32(119,151,163,255);
         readonly List<Image> ores = new List<Image>();
         readonly List<RectTransform> oreFrames = new List<RectTransform>();
+        readonly List<Image> seams = new List<Image>(FactoryPhysics.Capacity);
+        int mergedId=-1;
         readonly List<Image> sparks = new List<Image>();
         readonly List<PressVisuals.OrePose> poses = new List<PressVisuals.OrePose>(FactoryPhysics.Capacity);
         readonly List<ImpactGrain> grains = new List<ImpactGrain>(FactoryPhysics.Capacity*2);
@@ -43,6 +45,12 @@ namespace OrePress
         AudioSource audioSource;
         PressFeedback feedback;
         RectTransform buyPulse;
+        RectTransform buyMeter;
+        Image mergeResult,ramImage;
+        Text mergeBenefit,speedGrade;
+        float clearAge=10,upgradeAge=10;
+        bool inletBusy;
+        string lastUpgrade="";
         bool buyPressed;
         Vector2 lastCrushPosition;
         long shownReward;
@@ -52,7 +60,7 @@ namespace OrePress
         RectTransform canvasRoot, root, factory, ram, shaft, shaftHighlight, progress, overlay;
         Text cash, stage, stageProgress, pickup, status, buyLabel, mergeLabel, speedLabel, shopLabel, evolutionLabel, saveWarning;
         Button buyButton, mergeButton, speedButton, shopButton, evolutionButton;
-        float rewardAge=10, mergeAge=10, rootWidth, rootHeight, popupWidth;
+        float rewardAge=10, rootWidth, rootHeight, popupWidth;
         float frameX,frameY,frameScaleX,frameScaleY,progressWidth,factoryHeight;
         bool paused,focused=true,settings;
         Vector2 lastSize;
@@ -112,7 +120,7 @@ namespace OrePress
             string oldModal=modal;
             if(root!=null){root.gameObject.SetActive(false);Destroy(root.gameObject);}
             overlay=null;settings=false;modal="";
-            ores.Clear();oreFrames.Clear();sparks.Clear();
+            ores.Clear();oreFrames.Clear();seams.Clear();sparks.Clear();
             root=new GameObject("Responsive Content",typeof(RectTransform)).GetComponent<RectTransform>();
             root.SetParent(canvasRoot,false);root.anchorMin=root.anchorMax=new Vector2(.5f,.5f);
             root.pivot=new Vector2(.5f,.5f);root.sizeDelta=new Vector2(rootWidth,rootHeight);
@@ -135,14 +143,30 @@ namespace OrePress
             buyButton=MakeButton(root,"ADD ORE",m,layout.AddY,layout.FactoryWidth,
                 CompactFactoryLayout.AddHeight,Gold,AddOre,23,Ink);
             InstallBuyPulse(buyButton);
+            // A thin fill on the existing button teaches the cost of the next ore.
+            buyMeter=Box(buyPulse,0,CompactFactoryLayout.AddHeight-4,0,4,Gold);
             mergeButton=MakeButton(root,"MERGE",m,layout.UpgradeY,layout.UpgradeWidth,
                 CompactFactoryLayout.UpgradeHeight,Panel,MergeOre,16,TextColor);
             speedButton=MakeButton(root,"PRESS SPEED",m+layout.UpgradeWidth+g,layout.UpgradeY,
                 layout.UpgradeWidth,CompactFactoryLayout.UpgradeHeight,Panel,
-                ()=>{if(model.UpgradeSpeed()){Persist();Refresh();}},16,TextColor);
+                UpgradeSpeed,16,TextColor);
             buyLabel=buyButton.GetComponentInChildren<Text>();
             mergeLabel=mergeButton.GetComponentInChildren<Text>();
             speedLabel=speedButton.GetComponentInChildren<Text>();
+            var mergeRect=mergeButton.GetComponent<RectTransform>();
+            var speedRect=speedButton.GetComponent<RectTransform>();
+            mergeResult=Art(mergeRect,"merge",9,9,24,24);
+            Art(speedRect,"speed",9,9,24,24);
+            // Put the choice and its benefit in the same hit target.
+            foreach(var label in new[]{mergeLabel,speedLabel})
+            {
+                label.rectTransform.anchoredPosition=new Vector2(38,-1);
+                label.rectTransform.sizeDelta=new Vector2(layout.UpgradeWidth-42,21);
+                label.alignment=TextAnchor.MiddleLeft;
+                label.resizeTextForBestFit=true;label.resizeTextMinSize=12;label.resizeTextMaxSize=16;
+            }
+            mergeBenefit=Label(mergeRect,"",38,21,layout.UpgradeWidth-42,19,14,Mint);
+            speedGrade=Label(speedRect,"",38,21,layout.UpgradeWidth-42,19,14,Muted);
             float navW=layout.NavWidth,navY=layout.NavY,navH=CompactFactoryLayout.NavHeight;
             shopButton=NavButton("shop","SHOP",m,navY,navW,navH,false,()=>ShowPreviewNotice("SHOP"));
             shopLabel=shopButton.GetComponentInChildren<Text>();
@@ -179,10 +203,10 @@ namespace OrePress
             Box(factory,0,0,w,2,Edge);Box(factory,0,h-2,w,2,Edge);
             Box(factory,0,0,2,h,Edge);Box(factory,w-2,0,2,h,Edge);
             float room=FactoryPhysics.RoomWidth;
-            float fy=Mathf.Min((w-22)/room,(h-16)/184f),fx=fy;
+            float fy=Mathf.Min((w-22)/room,(h-44)/184f),fx=fy;
             frameScaleX=fx;frameScaleY=fy;
             frameX=(w-room*fx)/2;
-            frameY=Mathf.Max(8,(h-184*fy)*.5f);
+            frameY=Mathf.Max(8,Mathf.Min((h-184*fy)*.5f,h-184*fy-36));
             float center=w/2;
             Art(factory,"crown",frameX,frameY,room*fx,42*fy);
             Art(factory,"supportLeft",frameX-2*fx,frameY+42*fy,8*fx,137*fy);
@@ -195,7 +219,7 @@ namespace OrePress
             Box(factory,frameX+fx,frameY+33*fy,4*fx,91*fy,Edge);
             Box(factory,frameX+296*fx,frameY+43*fy,4*fx,129*fy,Edge);
             Box(factory,frameX+3*fx,frameY+29*fy,58*fx,4*fy,Edge);
-            Box(factory,frameX+60*fx,frameY+29*fy,4*fx,87*fy,Steel);
+            Box(factory,frameX+60*fx,frameY+29*fy,4*fx,(FactoryPhysics.ShieldEnd.y-FactoryPhysics.ShieldStart.y)*fy,Steel);
             Box(factory,frameX+63*fx,frameY+172*fy,233*fx,10*fy,Panel);
             // No outlet, bin, or storage plane. Every bought ore stays on the working bed.
             shaft=Box(factory,frameX+(FactoryPhysics.PressCenterX-9)*fx,frameY+36*fy,18*fx,12*fy,Steel);
@@ -209,23 +233,34 @@ namespace OrePress
                 var orb=Art(parent,"ore0",0,0,size,size);
                 orb.rectTransform.anchorMin=orb.rectTransform.anchorMax=new Vector2(.5f,.5f);
                 orb.rectTransform.pivot=new Vector2(.5f,.5f);orb.rectTransform.anchoredPosition=Vector2.zero;
+                // A thin ore-coloured edge sits inside the flattened footprint.
+                // Keep it horizontal while the original sprite rolls independently.
+                var seam=Box(parent,0,0,size*.82f,size*.18f,Gold).GetComponent<Image>();
+                var edge=seam.rectTransform;
+                edge.anchorMin=edge.anchorMax=new Vector2(.5f,.5f);
+                edge.pivot=new Vector2(.5f,.5f);
+                edge.anchoredPosition=new Vector2(0,-size*.31f);
+                seam.gameObject.SetActive(false);
+                seams.Add(seam);
                 parent.gameObject.SetActive(false);oreFrames.Add(parent);ores.Add(orb);
             }
             ram=Art(factory,"ram",frameX+FactoryPhysics.PressLeft*fx,
                 frameY+(FactoryPhysics.PressHomeY-FactoryPhysics.PressHeight/2)*fy,
                 FactoryPhysics.PressWidth*fx,FactoryPhysics.PressHeight*fy).rectTransform;
+            ramImage=ram.GetComponent<Image>();
             for(int i=0;i<FactoryPhysics.Capacity*2;i++)
             {
                 var grain=Box(factory,center,frameY+150*fy,2*fy,2*fy,Gold).GetComponent<Image>();
                 grain.rectTransform.pivot=new Vector2(.5f,.5f);
                 grain.gameObject.SetActive(false);sparks.Add(grain);
             }
-            pickup=Label(factory,rewardAge<.30f&&shownReward>0?"+$"+FactoryBalance.Format(shownReward):"",
-                8,20,w-16,39,30,Gold,TextAnchor.MiddleCenter,FontStyle.Bold);
+            pickup=Label(factory,rewardAge<.37f&&shownReward>0?"+$"+FactoryBalance.Format(shownReward):"",
+                8,20,Mathf.Min(w-16,204),39,30,Gold,TextAnchor.MiddleCenter,FontStyle.Bold);
             var shadow=pickup.gameObject.AddComponent<Shadow>();
             shadow.effectColor=new Color(0,0,0,.9f);shadow.effectDistance=new Vector2(1.5f,-1.5f);
             // Only brief feedback/error text; no permanent rate/ore/status banner.
-            status=Label(factory,"",10,h-26,w-20,22,14,Muted,TextAnchor.MiddleCenter,FontStyle.Bold);
+            status=Label(factory,"",10,h-32,w-20,26,17,TextColor,TextAnchor.MiddleCenter,FontStyle.Bold);
+            status.gameObject.AddComponent<Shadow>().effectDistance=new Vector2(1,-1);
         }
 
         void DrawSurface(Vector2 a,Vector2 b,float thickness,bool belt)
@@ -336,9 +371,17 @@ namespace OrePress
             progress.sizeDelta=new Vector2(progressWidth*Mathf.Clamp01((float)s.stageIncome/FactoryBalance.Target(1)),5);
             buyLabel.fontSize=23;
             buyLabel.text=!s.started?"ADD ORE · FREE":model.OreCount>=FactoryBalance.MaxOre?"MAX ORES":"ADD ORE · $"+FactoryBalance.Format(model.BuyPrice);
-            mergeLabel.text=model.MergeTier<0?"MERGE · NEED 2":"MERGE · $"+FactoryBalance.Format(model.MergePrice);
+            int tier=model.MergeTier;
+            mergeLabel.text=tier<0?"MERGE":"MERGE · $"+FactoryBalance.Format(model.MergePrice);
+            mergeResult.sprite=tier<0?art.Get("merge"):art.Ore(tier+1);
+            mergeBenefit.text=tier<0?"Need 2 matching ores":"+$"+FactoryBalance.Format(model.MergeGain)+" per press";
+            mergeBenefit.color=tier<0?Muted:Mint;
+            speedGrade.text="Level "+s.speed+" / "+FactoryBalance.MaxSpeed;
+            bool showMeter=s.started&&model.OreCount<FactoryBalance.MaxOre&&s.cash<model.BuyPrice;
+            buyMeter.gameObject.SetActive(showMeter);
+            if(showMeter)buyMeter.sizeDelta=new Vector2(buyPulse.rect.width*(float)((double)s.cash/model.BuyPrice),4);
             speedLabel.text=s.speed>=FactoryBalance.MaxSpeed?"PRESS SPEED · MAX":"PRESS SPEED · $"+FactoryBalance.Format(model.SpeedPrice);
-            buyButton.interactable=model.CanBuy&&line.CanAdd;mergeButton.interactable=model.CanMerge;speedButton.interactable=model.CanSpeed;
+            mergeButton.interactable=model.CanMerge;speedButton.interactable=model.CanSpeed;
             shopButton.interactable=evolutionButton.interactable=s.stageOneCleared;
             shopLabel.text=s.stageOneCleared?"SHOP":"SHOP · LOCKED";
             evolutionLabel.text=s.stageOneCleared?"EVOLUTION":"EVOLVE · LOCKED";
@@ -347,7 +390,9 @@ namespace OrePress
         void RefreshInventory()
         {
             if(line==null||buyButton==null)return;
-            buyButton.interactable=model.CanBuy&&line.CanAdd;
+            inletBusy=model.OreCount<FactoryBalance.MaxOre&&!line.CanAdd;
+            buyButton.interactable=model.CanBuy&&!inletBusy;
+            buyLabel.color=buyButton.interactable?Ink:TextColor;
         }
         void AddOre()
         {
@@ -366,15 +411,26 @@ namespace OrePress
         {
             if(settings||line==null)return;
             int tier=model.MergeTier;
+            long gain=model.MergeGain;
             if(tier<0||!line.CanMergeTier(tier)||!model.Merge(_=>Persist()))return;
-            if(!line.TryMerge(tier))Debug.LogError("ORE PRESS inventory/merge mismatch");
-            mergeAge=0;Refresh();RenderPhysics();
+            if(!line.TryMerge(tier,out mergedId))Debug.LogError("ORE PRESS inventory/merge mismatch");
+            lastUpgrade="MERGED  ·  +$"+FactoryBalance.Format(gain)+" PER PRESS";
+            upgradeAge=0;Refresh();RenderPhysics();
+        }
+        void UpgradeSpeed()
+        {
+            if(settings||!model.UpgradeSpeed(_=>Persist()))return;
+            mergedId=-1;
+            lastUpgrade="PRESS SPEED  ·  LEVEL "+model.State.speed;
+            upgradeAge=0;Refresh();RenderPhysics();
         }
         void OnOreCrushed(FactoryPhysics.PressImpact impact)
         {
             // All ores in the footprint have already been marked for this exact
             // physical stroke. Apply one total, one popup, and one exclusive sound.
+            bool alreadyClear=model.State.stageOneCleared;
             if(!feedback.Apply(impact,model))return;
+            if(!alreadyClear&&model.State.stageOneCleared)clearAge=0;
             shownReward=feedback.Total;lastCrushPosition=feedback.Position;
             rewardAge=0;incomeDirty=true;
             BuildGrains(impact);
@@ -391,17 +447,19 @@ namespace OrePress
             UpdateBuyPulse();
             if(root==null||paused||!focused||settings||!model.State.started)return;
             float dt=Mathf.Min(.1f,Time.unscaledDeltaTime);
-            rewardAge+=dt;mergeAge+=dt;incomeSaveAge+=dt;
+            rewardAge+=dt;upgradeAge+=dt;clearAge+=dt;incomeSaveAge+=dt;
             line.Advance(dt,(float)FactoryBalance.CycleSeconds(model.State.speed));
             if(incomeDirty)
             {
                 incomeDirty=false;
                 savePending=true;Refresh();
+                if(clearAge==0)Persist();
             }
+            else RefreshInventory();
             // Batch frequent press income saves; purchases and app pause/quit still
             // persist synchronously, so the starter cannot be granted twice.
             if(savePending&&incomeSaveAge>=1f){incomeSaveAge=0;Persist();}
-            RefreshInventory();RenderPhysics();
+            RenderPhysics();
         }
         void BuildGrains(FactoryPhysics.PressImpact impact)
         {
@@ -429,7 +487,8 @@ namespace OrePress
             float fx=frameScaleX,fy=frameScaleY;
             var bodies=line.Active;
             poses.Clear();
-            foreach(var body in bodies)poses.Add(PressVisuals.Pose(body.PositionPixels,body.Compression));
+            for(int i=0;i<bodies.Count;i++)
+                poses.Add(PressVisuals.Pose(bodies[i].PositionPixels,bodies[i].Compression));
             // The visible press follows the compressed column; the independent
             // physical ram/circle contacts remain guarded by FactoryPhysics.
             float visibleRam=PressVisuals.HeadY(line.RamY,poses);
@@ -442,11 +501,21 @@ namespace OrePress
                 var image=ores[i];var parent=oreFrames[i];bool visible=i<bodies.Count;parent.gameObject.SetActive(visible);
                 if(!visible)continue;
                 var body=bodies[i];var pose=poses[i];
-                var sprite=art.Get("ore"+body.Tier);
+                var sprite=art.Ore(body.Tier);
                 if(image.sprite!=sprite)image.sprite=sprite;
                 parent.anchoredPosition=new Vector2(frameX+pose.Center.x*fx,-(frameY+pose.Center.y*fy));
                 parent.localScale=new Vector3(pose.Width,pose.Height,1);
                 image.rectTransform.localRotation=Quaternion.Euler(0,0,body.Rotation);
+                bool justMerged=body.Id==mergedId&&upgradeAge<.32f;
+                float shine=justMerged?1-upgradeAge/.32f:0;
+                if(pose.Height<1)shine=Mathf.Max(shine,(1-pose.Height)/(1-OreBody.MinimumCompression));
+                var seam=seams[i];
+                seam.gameObject.SetActive(shine>0);
+                if(shine>0)
+                {
+                    var tint=PressVisuals.ParticleColor(body.Tier,true);
+                    tint.a=shine*.92f;seam.color=tint;
+                }
             }
             float fade=Mathf.Clamp01(1-rewardAge/GrainLife);
             for(int i=0;i<sparks.Count;i++)
@@ -461,15 +530,20 @@ namespace OrePress
             }
             // One aggregate amount is deliberately kept for maximum readability,
             // replacing the same label on the next strike rather than stacking text.
-            float textFade=1-Mathf.Clamp01((rewardAge-.14f)/.16f);
+            float textFade=1-Mathf.Clamp01((rewardAge-.21f)/.16f);
             pickup.color=new Color(Gold.r,Gold.g,Gold.b,textFade);
             float impactY=frameY+lastCrushPosition.y*fy;
-            float popupY=Mathf.Clamp(impactY-82-Mathf.Min(rewardAge,.30f)*38,8,factoryHeight-43);
-            pickup.rectTransform.anchoredPosition=new Vector2(8,-popupY);
+            float popupY=Mathf.Clamp(impactY-Mathf.Max(82,fy*24+42)-Mathf.Min(rewardAge,.37f)*38,8,factoryHeight-43);
+            float popupX=PressVisuals.RewardLeft(frameX+lastCrushPosition.x*fx,
+                pickup.rectTransform.sizeDelta.x,factory.sizeDelta.x);
+            pickup.rectTransform.anchoredPosition=new Vector2(popupX,-popupY);
             if(textFade<=0)pickup.text="";
-            status.text=mergeAge<.65f?"ORE MERGED!":
-                model.OreCount<FactoryBalance.MaxOre&&!line.CanAdd?"INLET BUSY":"";
-            ram.GetComponent<Image>().color=rewardAge<.038f?new Color(1f,.94f,.8f,1f):Color.white;
+            status.text=clearAge<2.2f?"STAGE 1 CLEAR  ·  +"+FactoryBalance.StageOnePickaxeReward+" PICKAXE":
+                upgradeAge<1.15f?lastUpgrade:inletBusy?"INLET BUSY":
+                !model.State.started?"Tap ADD ORE to start":
+                model.State.bought==0&&model.State.stageIncome==0?"The press works automatically":
+                model.State.bought==0&&model.State.stageIncome<=40?"Each hit pays. Your ore stays.":"";
+            ramImage.color=rewardAge<.038f?new Color(1f,.94f,.8f,1f):Color.white;
         }
         bool Persist()
         {

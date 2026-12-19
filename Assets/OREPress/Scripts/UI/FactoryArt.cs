@@ -9,6 +9,7 @@ namespace OrePress
     public sealed class FactoryArt : IDisposable
     {
         readonly Texture2D texture;
+        readonly Sprite[] oreSprites = new Sprite[10];
         readonly Dictionary<string, Sprite> sprites = new Dictionary<string, Sprite>();
         public FactoryArt()
         {
@@ -26,10 +27,16 @@ namespace OrePress
             Add("crown",256,0,224,48);
             Add("supportLeft",256,48,28,124);
             Add("supportRight",452,48,28,124);
-            Add("ram",256,192,160,32);
-            Add("belt",256,224,224,32);
+            // Trim transparent borders so the bottom pixel actually meets the ore.
+            Add("ram",257,196,158,27);
+            Add("belt",257,225,222,29);
             Add("hopper",0,256,96,48);
-            for(int i=0;i<10;i++) Add("ore"+i,i*24,320,24,24);
+            for(int i=0;i<oreSprites.Length;i++)
+            {
+                string key="ore"+i;
+                Add(key,i*24,320,24,24);
+                oreSprites[i]=Get(key);
+            }
             string[] icons={"merge","speed","home","shop","evolution","gear"};
             for(int i=0;i<icons.Length;i++) Add(icons[i],i*24,350,24,24);
         }
@@ -37,6 +44,7 @@ namespace OrePress
         {
             sprites.Add(name, Sprite.Create(texture, new Rect(x,texture.height-y-height,width,height),new Vector2(.5f,.5f), 1, 0, SpriteMeshType.FullRect));
         }
+        public Sprite Ore(int tier) => oreSprites[tier];
         public Sprite Get(string name) => sprites[name];
         public void Dispose()
         {

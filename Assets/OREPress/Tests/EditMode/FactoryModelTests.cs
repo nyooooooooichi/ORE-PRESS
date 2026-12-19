@@ -89,6 +89,44 @@ namespace OrePress.Tests
             Assert.That(FactoryBalance.CycleSeconds(1), Is.LessThan(FactoryBalance.CycleSeconds(0)));
         }
 
+        [Test] public void SpeedPurchasesRollBackOnWriteFailureAndStopAtMax()
+        {
+            var state=new FactoryState{started=true,cash=500000000};
+            state.ores[0]=1;
+            var model=new FactoryModel(state);
+            long initial=state.cash;
+            Assert.That(model.UpgradeSpeed(_=>false),Is.False);
+            Assert.That(model.UpgradeSpeed(_=>throw new System.IO.IOException()),Is.False);
+            Assert.That(state.cash,Is.EqualTo(initial));
+            Assert.That(state.speed,Is.Zero);
+            for(int i=0;i<FactoryBalance.MaxSpeed;i++)
+            {
+                double before=FactoryBalance.CycleSeconds(i);
+                long expected=state.cash-model.SpeedPrice;
+                Assert.That(model.UpgradeSpeed(s=>s.IsValid()&&s.speed==i+1&&s.cash==expected),Is.True);
+                Assert.That(FactoryBalance.CycleSeconds(state.speed),Is.LessThan(before));
+            }
+            long final=state.cash;
+            Assert.That(model.UpgradeSpeed(),Is.False);
+            Assert.That(state.cash,Is.EqualTo(final));
+        }
+
+        [Test] public void MergePreviewMatchesActualNetGainForEveryTier()
+        {
+            for(int tier=0;tier<FactoryBalance.MaxTier-1;tier++)
+            {
+                var state=new FactoryState{started=true,cash=1000000};
+                state.ores[tier]=2;
+                var model=new FactoryModel(state);
+                long gain=model.MergeGain;
+                Assert.That(gain,Is.GreaterThan(0));
+                Assert.That(model.Merge(_=>true),Is.True);
+                Assert.That(model.MergeGain,Is.Zero);
+                Assert.That(state.stageIncome,Is.Zero);
+                Assert.That(model.CreditCrush(tier+1)-2*FactoryBalance.OreValue(tier),Is.EqualTo(gain));
+            }
+        }
+
         [Test] public void StageOneAwardsPickaxeOnlyOnce()
         {
             var state = new FactoryState { started = true, stageIncome = 14990 };

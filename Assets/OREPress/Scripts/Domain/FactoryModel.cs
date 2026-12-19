@@ -25,14 +25,17 @@ namespace OrePress.Domain
         public static long BuyCost(int bought) => Cost(35, 1.22, bought);
         public static long MergeCost(int tierIndex) => Cost(100, 1.9, tierIndex);
         public static long SpeedCost(int level) => Cost(400, 1.8, level);
-        public static double CycleSeconds(int level) => Math.Max(0.32, 1.25 / Math.Pow(1.12, level));
+        // Keep the original early curve. The old 320 ms clamp sold levels
+        // with identical motion. Late grades shorten the motion in 10 ms steps.
+        public static double CycleSeconds(int level) =>
+            level <= 12 ? 1.25 / Math.Pow(1.12, Math.Max(level, 0)) : .32 - .01 * (Math.Min(level, MaxSpeed) - 12);
         static long Cost(double initial, double growth, int level) =>
             (long)Math.Min(MaxMoney, Math.Ceiling(initial * Math.Pow(growth, Math.Max(0, level))));
         public static long SafeAdd(long a, long b) => Math.Min(MaxMoney, a + b);
 
+        static readonly string[] units = { "", "K", "M", "B", "T", "Q" };
         public static string Format(long amount)
         {
-            var units = new[] { "", "K", "M", "B", "T", "Q" };
             decimal number = amount;
             int index = 0;
             while (Math.Abs(number) >= 1000 && index < units.Length - 1) { number /= 1000; index++; }
@@ -96,6 +99,15 @@ namespace OrePress.Domain
         {
             get { for (int i=0;i<State.ores.Length-1;i++) if (State.ores[i] >= 2) return i; return -1; }
         }
+        // Value of the selected pair only. No projected income is ever credited.
+        public long MergeGain
+        {
+            get
+            {
+                int tier=MergeTier;
+                return tier<0 ? 0 : FactoryBalance.OreValue(tier+1)-2*FactoryBalance.OreValue(tier);
+            }
+        }
         public long MergePrice => MergeTier >= 0 ? FactoryBalance.MergeCost(MergeTier) : 0;
         public bool CanBuy => !State.started || (OreCount < FactoryBalance.MaxOre && State.bought < 100000 && State.cash >= BuyPrice);
         public bool CanMerge => State.started && MergeTier >= 0 && State.cash >= MergePrice;
@@ -135,10 +147,18 @@ namespace OrePress.Domain
             }
             return true;
         }
-        public bool UpgradeSpeed()
+        public bool UpgradeSpeed(Func<FactoryState,bool> persist=null)
         {
             if (!CanSpeed) return false;
-            State.cash -= SpeedPrice; State.speed++;
+            long price=SpeedPrice;
+            State.cash-=price;
+            State.speed++;
+            if(persist!=null)
+            {
+                bool saved=false;
+                try { saved=persist(State); } catch { saved=false; }
+                if(!saved){State.speed--;State.cash+=price;return false;}
+            }
             return true;
         }
         // The physics adapter calls this once per actual ore/press-stroke contact.
