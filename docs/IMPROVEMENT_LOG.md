@@ -1,0 +1,58 @@
+# ORE PRESS | v0.8 improvement log
+
+2026-12-19 JST · starting commit 653ec561317fc03023c23ea8392d7760b29066ef · scope is the development preview. Revert the v0.8 merge to restore the v0.7 code. Both use schema 1. Reverting code does not reverse player purchases.
+
+## Test boundary
+
+Unity Editor, a connected Unity device and a Unity build runner were unavailable. A temporary Linux harness compiled the actual C# FactoryModel, FactoryPhysics, OreBody, PressFeedback and PressVisuals sources with Mono 6.12.0.199. A small compatibility layer mapped scene, collider, contact, transform and force calls to native Box2D 2.4.1. It used 120 Hz, gravity -9.81, 8 velocity and 3 position iterations, the code's material and body parameters, and stubbed audio playback. Save delegates simulated success, rejection and exceptions. This is a comparative experiment. Solver, contact ordering, frame scheduling, audio output and the Unity scene can differ. No Unity test suite, real disk recovery, iOS/Android app, PlayMode, final UI layout or listening test was run. No telemetry or paid services were used.
+
+The disposable adapter was outside the Unity project. The repository retains regression scenarios in FactoryModelTests.cs and FactoryPhysicsTests.cs for the actual Unity runner. The numbers below describe the temporary setup, not a reproducible Unity benchmark or a measured player cohort.
+
+## Pass A · Transport and payout trust
+
+- Baseline restore of 20 worked, while rapid feeding could leave only 7 of 20 earning. Two circles braced between the belt lip and guard. Check distinct IDs earning within the observation window, capacity and overlap above 0.15 design pixels.
+- Burst matrix used levels 0 and 20, 7/12/16/20 bodies, purchase attempts every 1/2/3/4/5/6/7/9/12/15/20/30/45/60 solver steps, with 15 seconds plus the nominal feed time. Failure counts across the same 112 conditions were **50 baseline, 40 downward assistance, 4 shifted belt with long shield, 0 shifted belt with raised guard tip**. Select the geometry fix. Both belt endpoints moved left four pixels with length unchanged. The shield ends at y=87 instead of 116, still below the raised face at 69. The renderer uses the same guard span.
+- Re-ran the matrix after all changes. 0/112 failures. Additional dense feed sweep at levels 0, 6, 12, 20 and 26 intervals from 1 to 60 steps passed 104/104. The sweeps overlap, so these are not independent samples.
+
+## Pass B · Speed, spending and first decisions
+
+- Baseline on one settled ore took 38 solver steps per successful strike for every level 12–20. Decreasing the duration alone can round to the same frame. Retain grades 0–12, alternate removing a solver step from lift and approach after 12. The nominal tuning input reaches 0.24 s. Measured periods in steps for levels 0–20 were 119, 109, 98, 86, 79, 70, 64, 59, 52, 48, 44, 41, 38, 37, 36, 35, 34, 33, 32, 31, 30. A full restored 20-body bed measured 37 to 29 steps over grades 12–20. Height and motion vary the trigger. Prices, cap, old levels, ore payout and starter eligibility are untouched.
+- Speed now rolls back balance and level if a save rejects or throws. Cash toward ADD is shown inside its existing button. MERGE displays the resulting ore and exact net gain per fully eligible press. Every merge tier was checked against the value difference. The speed button displays current grade. A short state-based hint explains that the initial ore remains productive. Stage 1 clear triggers a prompt save and a short reward notice.
+
+## Pass C · Long sessions expose a different stall
+
+In the incremental purchase script the 18th ore lodged near x=59, outside the payable area. Its surface limited the head before a paying contact, even after the burst fix. Buying more was impossible. Keep the eligibility test. Give a low-velocity incoming body a small upward/right impulse at a packed lip only when the head is clear. Do not inject earnings. A separate settled-bed sweep started with 15–19 restored bodies, ran 360 steps, then added through 20 every 1, 60 or 240 ticks, at levels 0, 5, 12, 16 and 20. 75/75 ended with every body earning at least twice within the limit and overlap at or below tolerance.
+
+Times below are active simulated seconds. Start with one free ore, attempt one affordable action at a time, wait at least 0.5 seconds after each success. Merge strategy prefers merge then add. Mixed strategy prefers up to three speed buys then merge then add. Require cash = credited minus spent, exactly one clear reward, matching inventory/body counts and one playback request per accepted audible batch.
+
+| Route to 15K | v0.7 | v0.8 | v0.8 credited / spent | Observations |
+|---|---:|---:|---:|---|
+| Free ore only | not timed | 1487.84 | 15000 / 0 | 1500 contacts. Leaving the app closed still earns nothing. |
+| Only add | stalled at 4760 by 180 s | 100.12 | 15090 / 6806 | 19 purchases, 99 accepted strokes |
+| Merge first | 49.12 | 46.83 | 15120 / 13663 | 21 buys, 19 merges |
+| Speed when affordable, up to 3 | 47.44 | 48.17 | 15130 / 14111 | 20 buys, 18 merges. A regression of 0.73 s against that route's own baseline. |
+
+First hit 1.52 → 1.33 s, first paid ore 4.49 → 4.31 s and first merge on the merge-first route 13.42 → 12.21 s. No price changes are justified from these scripted runs alone. A one-stage sprint can undervalue speed. Check longer sessions once stage carry-over is decided.
+
+## Pass D · Contact readability and regression
+
+- Inspected the original sprite atlas and recomposed three contact frames from solver positions. A narrow, flat ore was hard to pick out and the ram included transparent padding. Trim sampling rectangles, highlight the lower edge inside the original ore, track the batch centroid with a clamped cash label and extend its lifetime from 0.30 to 0.37 s. A new stroke replaces the label. The same edge briefly marks the surviving merge result.
+- Protect the first flat frame during long updates and carry forward remaining simulation time. Checked 10, 12, 15, 20, 24, 30, 45, 60, 90 and 120 simulated frames/s for 10 seconds, with 1 and 20 restored ores at levels 0, 12, 16 and 20. 80/80 runs observed the first body's flat pose on hit frames, at least nine strikes and no measured overlap above tolerance. This is not a frame-rate or battery measurement.
+- Mono + NUnit 3.14 assertions via a local reflection runner passed 18 domain cases and 13 selected adapted cases (31 total). The latter were four coroutine bodies advanced synchronously, three popup boundary cases, waveform timing, stacked visual projection and four compact layouts. Existing Unity-only tests were not counted. Sound samples were checked numerically. Audio was not auditioned. Cached sprite lookup removes a per-frame ore-name concatenation. No measured allocation or speedup claim.
+
+## Provisional director scores / 100
+
+These are design judgments after each pass. A score is a hypothesis for human review. Stability is intentionally conservative without Unity execution. Unchanged evidence retains its prior score.
+
+| Dimension | v0.7 | A | B | C | D | Basis and remaining limitation |
+|---|---:|---:|---:|---:|---:|---|
+| Fun | 42 | 46 | 55 | 59 | 60 | Fewer dead purchases, meaningful pair choice, add-only recovery, cleaner contact. One factory still repeats. |
+| Satisfaction | 49 | 54 | 58 | 62 | 68 | More ores contribute, real speed gains, uninterrupted income and visible flat pose. Listening test pending. |
+| Retention potential | 28 | 30 | 34 | 36 | 36 | Less early friction, clearer next goal and fewer stalls. No playable second stage or cohort data. |
+| Controls | 56 | 60 | 66 | 68 | 68 | Safer burst input, button state and save rollback, gradual buying works. Touch ergonomics untested. |
+| Visuals | 57 | 57 | 59 | 59 | 63 | Original atlas, result icon, aligned edges and contrast. No device rendering. |
+| UI/UX | 49 | 49 | 64 | 64 | 67 | Guidance and net gains, then local reward placement. Thin row still needs finger tests. |
+| Presentation | 52 | 52 | 56 | 56 | 65 | Clear feedback, then retained contact frame and merge highlight. No new sound layers. |
+| Balance | 37 | 41 | 52 | 54 | 54 | Less lost production, distinct speed grades and viable add route. Late exponential costs remain a risk. |
+| Originality | 55 | 55 | 56 | 56 | 57 | Persistent ore identity better explained and highlighted. Underlying mechanic is still the same. |
+| Stability | 32 | 47 | 51 | 60 | 62 | Burst matrix, rollback, settled lip fix, then frame sweep. External solver only. |

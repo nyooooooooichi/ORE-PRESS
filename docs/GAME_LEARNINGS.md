@@ -1,0 +1,12 @@
+# ORE PRESS | Carry-forward lessons
+
+Start each iteration with [research](GAME_RESEARCH.md), [analysis](GAME_ANALYSIS.md), [measurements](IMPROVEMENT_LOG.md) and [roadmap](DEVELOPMENT_ROADMAP.md). These findings apply to the current preview.
+
+1. Test three routes into a full receiver. Restore a save, burst-feed from empty, then buy slowly against a settled pile. Each exposes a different failure. Track every body's first and repeated income. An aggregate counter can hide missing bodies.
+2. More conveyor force can lock an arch harder. First provide a path wider than the colliding bodies, then test the transition into a crowded bed. Never solve jams by granting cash, deleting bodies or teleporting through the ram.
+3. Time successive successful strikes at the simulation step. A decreasing float can still purchase zero extra throughput after quantization. Check the slowest and fastest grades, stacks, pause and long frames.
+4. Keep price, resulting tier and marginal gain distinct. A preview must not award anything. Signal a purchase only after persistence, then credit income solely on eligible contact.
+5. Test sound off first. A single frame can consume a complete hold at low frame rates. Let rendering see contact and preserve the remaining solver time. Watch for repeated payouts when catching up.
+6. Use palette-derived accents and small transient hints. Avoid permanent overlays above the bed. A cropped atlas and a recomposed contact frame cannot verify final Canvas alignment or finger readability.
+7. Avoid review-count or ad-frequency folklore. Validate player understanding and frustration before drawing retention conclusions. No payment or ad experiment should gate basic factory QA.
+8. In the next run, compare against the recorded baseline with the same timestep, acquisition strategy and price schedule. Record both regressions and improvements. Never substitute bridge results for an editor or device pass.

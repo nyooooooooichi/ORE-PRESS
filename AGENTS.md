@@ -2,6 +2,7 @@
 
 ## Product authority
 - Read docs/GAME_SPEC.md, docs/GACHA_CATALOG.md and docs/DEVELOPMENT_PLAN.md before work.
+- For gameplay iteration, also read docs/GAME_RESEARCH.md, docs/GAME_ANALYSIS.md, docs/GAME_LEARNINGS.md, docs/IMPROVEMENT_LOG.md and docs/DEVELOPMENT_ROADMAP.md. Preserve prior measurements and distinguish simulated results from Unity runs.
 - Preserve confirmed rules. Later explicit owner decisions supersede earlier ones; update documentation in the same change when scope or behavior changes.
 - Treat provisional values and unresolved decisions as such. Do not invent a settled value or claim that a prototype is release-ready.
 - Communicate with the owner in Japanese; use English for all player-facing copy and stable code identifiers.

@@ -1,0 +1,21 @@
+# ORE PRESS | First-session review
+
+2026-12-19 JST · reviewed main 653ec561 (v0.7), then the v0.8 candidate. [Test details](IMPROVEMENT_LOG.md) · [Evidence](GAME_RESEARCH.md)
+
+The first purchase gives a clear physical object. The main weakness is what happens next. Every hit pays automatically, the player sees prices but cannot tell why two productive ores should become one, and a line can stop paying while the machine continues moving. The best early improvement is to restore trust in every physical purchase and show its benefit.
+
+| Area | Diagnosis of v0.7 | Decision and remaining risk |
+|---|---|---|
+| First impression, tutorial and controls | The working room is uncluttered. FREE is clear, permanence and automatic pressing are implicit. The inactive button has poor price contrast. | Contextual hints stop after the opening, price remains legible, a small fill shows cash toward the next buy. Actual touch accuracy remains untested. |
+| Fun, growth and pacing | A first hit pays 10 against a 35 purchase. Saving through four hits is a real decision only when the next use of cash is understood. Waiting on one ore alone took about 25 simulated minutes. | Show the small goal and net merge gain, keep the player in control. No gift revenue, permanent speed boost or price cut. |
+| Physics and bugs | Restoring 20 ores masked arching at the belt exit. An 18th slowly purchased body blocked the descending face outside the paid region, suppressing all other earnings. | Widen the exit without extending the belt. Apply a clearance-gated impulse to a wedged ore. Dense arrivals still need Unity QA. |
+| Art, animation, impact | Original palette and silhouette are strong. On a narrow viewport a compressed ore can be only a few pixels tall. Transparent edges add a gap. The old reward stayed horizontally centered, even for left impacts. | Trim atlas sampling bounds, place a short matching highlight inside the ore, protect a flat frame, follow the earning group and keep one readable total. |
+| Audio and feedback | Exclusive impact and subdued coin tail already fit the design. Peak amplitude cannot predict fatigue or mobile latency. | No extra sound voices. Verify with speaker, headphones and mute at maximum density. |
+| Economy and satisfaction | Timing floors and the solver step make level 12–20 effectively identical on a single ore. Speed writes can fail after spending. | Distinct late motion budgets and transactional spending. Existing valid levels, prices and save format survive. No retroactive grants. |
+| Long-term engagement and content | Only stage 1 is playable. SHOP and EVOLUTION are preview notices. Targets alone do not deliver 1,000 interesting stages. An exponential lifetime add cost eventually grows faster than feasible income. | Keep the one-time stage reward visible and save promptly. Resolve carry-over and progression before expanding content. |
+| Originality | A persistent productive ore is distinctive. Unexplained auto-pressing risks becoming passive wallpaper. | The visible result of a merge and the next earning hit should connect. Test whether players can explain this before adding more systems. |
+| Performance and stability | Per-frame sprite-name construction, repeated component lookups, inlet scans and frequently constructed suffix arrays add avoidable work. Synchronous save writes may create hitches. | Cache sprites, label suffixes and ram image, share inlet state. Profile allocations, canvas rebuilds, save latency, thermals and dropped frames in Unity. No device performance claim. |
+
+## Balance interpretation
+
+At the first matching pair, two tier-1 bodies pay 20 in a full stroke and one tier-2 pays 30. The 100 merge costs ten full strokes of incremental value. Another 43 purchase adds the same 10 for less cash, but takes another slot. This is worth showing. It does not establish an optimal strategy. In the fixed scripts the first speed purchases did not beat merge-first. These scripts are not estimates of human retention. Stage resets, talents, gacha effects and monetization remain outside the measured loop.
