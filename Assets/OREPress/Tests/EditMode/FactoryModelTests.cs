@@ -39,6 +39,13 @@ namespace OrePress.Tests
             Assert.That(state.cash,Is.EqualTo(65));
         }
 
+        [Test] public void OreIncomeStartsAtOneAndTriplesAcrossAllTenTiers()
+        {
+            long[] expected={1,3,9,27,81,243,729,2187,6561,19683};
+            for(int tier=0;tier<expected.Length;tier++)
+                Assert.That(FactoryBalance.OreValue(tier),Is.EqualTo(expected[tier]));
+        }
+
         [Test] public void OnlyExplicitCrushCreditsSingleOre()
         {
             var model = new FactoryModel();
@@ -46,9 +53,9 @@ namespace OrePress.Tests
             Assert.That(model.State.cash,Is.Zero);
             Assert.That(model.CreditCrush(-1),Is.Zero);
             Assert.That(model.CreditCrush(10),Is.Zero);
-            Assert.That(model.CreditCrush(0),Is.EqualTo(10));
-            Assert.That(model.State.cash,Is.EqualTo(10));
-            Assert.That(model.State.stageIncome,Is.EqualTo(10));
+            Assert.That(model.CreditCrush(0),Is.EqualTo(1));
+            Assert.That(model.State.cash,Is.EqualTo(1));
+            Assert.That(model.State.stageIncome,Is.EqualTo(1));
         }
 
         [Test] public void BuyingAndMergingSpendCashWithoutReducingEarnedProgress()
@@ -56,13 +63,13 @@ namespace OrePress.Tests
             var model = new FactoryModel();
             model.AddOre(_=>true);
             Assert.That(model.Buy(), Is.False);
-            for(int i=0;i<15;i++)model.CreditCrush(0);
+            for(int i=0;i<150;i++)model.CreditCrush(0);
             Assert.That(model.State.cash, Is.EqualTo(150));
             Assert.That(model.Buy(), Is.True);
             Assert.That(model.OreCount, Is.EqualTo(2));
             Assert.That(model.Merge(), Is.True);
             Assert.That(model.OreCount, Is.EqualTo(1));
-            Assert.That(model.NextOreValue, Is.EqualTo(30));
+            Assert.That(model.NextOreValue, Is.EqualTo(3));
             Assert.That(model.State.cash, Is.EqualTo(15));
             Assert.That(model.State.stageIncome, Is.EqualTo(150));
         }
@@ -74,8 +81,8 @@ namespace OrePress.Tests
             Assert.That(model.Merge(),Is.True);
             Assert.That(model.State.ores[0],Is.EqualTo(1));
             Assert.That(model.State.ores[1],Is.EqualTo(1));
-            Assert.That(model.CreditCrush(0),Is.EqualTo(10));
-            Assert.That(model.CreditCrush(1),Is.EqualTo(30));
+            Assert.That(model.CreditCrush(0),Is.EqualTo(1));
+            Assert.That(model.CreditCrush(1),Is.EqualTo(3));
         }
 
         [Test] public void UpgradeSpeedsUpCycle()
@@ -129,7 +136,7 @@ namespace OrePress.Tests
 
         [Test] public void StageOneAwardsPickaxeOnlyOnce()
         {
-            var state = new FactoryState { started = true, stageIncome = 14990 };
+            var state = new FactoryState { started = true, stageIncome = 14999 };
             state.ores[0] = 1;
             var model = new FactoryModel(state);
             model.CreditCrush(0);

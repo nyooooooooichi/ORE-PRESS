@@ -29,6 +29,7 @@ namespace OrePress
         readonly List<Image> seams = new List<Image>(FactoryPhysics.Capacity);
         int mergedId=-1;
         readonly List<Image> sparks = new List<Image>();
+        readonly List<Image> mergeGlints = new List<Image>(4);
         readonly List<PressVisuals.OrePose> poses = new List<PressVisuals.OrePose>(FactoryPhysics.Capacity);
         readonly List<ImpactGrain> grains = new List<ImpactGrain>(FactoryPhysics.Capacity*2);
         const float GrainLife=.145f;
@@ -57,7 +58,7 @@ namespace OrePress
         bool incomeDirty,savePending;
         float incomeSaveAge;
         Font font;
-        RectTransform canvasRoot, root, factory, ram, shaft, shaftHighlight, progress, overlay;
+        RectTransform canvasRoot, root, factory, machine, ram, shaft, shaftHighlight, progress, overlay;
         Text cash, stage, stageProgress, pickup, status, buyLabel, mergeLabel, speedLabel, shopLabel, evolutionLabel, saveWarning;
         Button buyButton, mergeButton, speedButton, shopButton, evolutionButton;
         float rewardAge=10, rootWidth, rootHeight, popupWidth;
@@ -120,7 +121,7 @@ namespace OrePress
             string oldModal=modal;
             if(root!=null){root.gameObject.SetActive(false);Destroy(root.gameObject);}
             overlay=null;settings=false;modal="";
-            ores.Clear();oreFrames.Clear();seams.Clear();sparks.Clear();
+            ores.Clear();oreFrames.Clear();seams.Clear();sparks.Clear();mergeGlints.Clear();
             root=new GameObject("Responsive Content",typeof(RectTransform)).GetComponent<RectTransform>();
             root.SetParent(canvasRoot,false);root.anchorMin=root.anchorMax=new Vector2(.5f,.5f);
             root.pivot=new Vector2(.5f,.5f);root.sizeDelta=new Vector2(rootWidth,rootHeight);
@@ -202,39 +203,47 @@ namespace OrePress
             Art(factory,"room",2,2,w-4,h-4);
             Box(factory,0,0,w,2,Edge);Box(factory,0,h-2,w,2,Edge);
             Box(factory,0,0,2,h,Edge);Box(factory,w-2,0,2,h,Edge);
-            float room=FactoryPhysics.RoomWidth;
-            float fy=Mathf.Min((w-22)/room,(h-44)/184f),fx=fy;
+            // Move only the machinery on impact; HUD, buttons and hit areas never shake.
+            machine=new GameObject("Working chamber",typeof(RectTransform)).GetComponent<RectTransform>();
+            machine.SetParent(factory,false);machine.anchorMin=machine.anchorMax=new Vector2(0,1);
+            machine.pivot=new Vector2(0,1);machine.anchoredPosition=Vector2.zero;machine.sizeDelta=new Vector2(w,h);
+            float room=FactoryPhysics.RoomWidth,frameHeight=FactoryPhysics.FrameHeight;
+            float fy=Mathf.Min((w-26)/room,(h-52)/frameHeight),fx=fy;
             frameScaleX=fx;frameScaleY=fy;
             frameX=(w-room*fx)/2;
-            frameY=Mathf.Max(8,Mathf.Min((h-184*fy)*.5f,h-184*fy-36));
+            frameY=Mathf.Max(10,Mathf.Min((h-frameHeight*fy)*.5f,h-frameHeight*fy-36));
             float center=w/2;
-            Art(factory,"crown",frameX,frameY,room*fx,42*fy);
-            Art(factory,"supportLeft",frameX-2*fx,frameY+42*fy,8*fx,137*fy);
-            Art(factory,"supportRight",frameX+295*fx,frameY+42*fy,10*fx,137*fy);
-            // A compact open infeed, real sloped guide, and broad level press bed.
+            Art(machine,"crown",frameX,frameY,room*fx,42*fy);
+            float supportHeight=FactoryPhysics.FloorY+15-42;
+            Art(machine,"supportLeft",frameX-2*fx,frameY+42*fy,10*fx,supportHeight*fy);
+            Art(machine,"supportRight",frameX+295*fx,frameY+42*fy,10*fx,supportHeight*fy);
+            // Use the exact same endpoints as the colliders, with a taller working
+            // chamber and deeper ram. The short conveyor keeps its proven length.
             DrawSurface(FactoryPhysics.FeedStart,FactoryPhysics.FeedEnd,9,true);
             DrawSurface(FactoryPhysics.GuideStart,FactoryPhysics.GuideEnd,5,false);
             DrawSurface(FactoryPhysics.ReceiverStart,FactoryPhysics.ReceiverEnd,8,false);
-            Box(factory,frameX+63*fx,frameY+165*fy,233*fx,2*fy,Gold);
-            Box(factory,frameX+fx,frameY+33*fy,4*fx,91*fy,Edge);
-            Box(factory,frameX+296*fx,frameY+43*fy,4*fx,129*fy,Edge);
-            Box(factory,frameX+3*fx,frameY+29*fy,58*fx,4*fy,Edge);
-            Box(factory,frameX+60*fx,frameY+29*fy,4*fx,(FactoryPhysics.ShieldEnd.y-FactoryPhysics.ShieldStart.y)*fy,Steel);
-            Box(factory,frameX+63*fx,frameY+172*fy,233*fx,10*fy,Panel);
-            // No outlet, bin, or storage plane. Every bought ore stays on the working bed.
-            shaft=Box(factory,frameX+(FactoryPhysics.PressCenterX-9)*fx,frameY+36*fy,18*fx,12*fy,Steel);
-            shaftHighlight=Box(shaft,2*fx,0,4*fx,12*fy,new Color32(192,212,207,255));
+            float bedWidth=FactoryPhysics.ReceiverEnd.x-FactoryPhysics.ReceiverStart.x;
+            float bedX=frameX+FactoryPhysics.ReceiverStart.x*fx;
+            Box(machine,bedX,frameY+(FactoryPhysics.FloorY+1)*fy,bedWidth*fx,2*fy,Gold);
+            DrawWall(FactoryPhysics.LeftWallStart,FactoryPhysics.LeftWallEnd,4,Edge);
+            DrawWall(FactoryPhysics.RightWallStart,FactoryPhysics.RightWallEnd,4,Edge);
+            // Horizontal surface colliders extend down from their specified edge.
+            Box(machine,frameX+FactoryPhysics.GuardStart.x*fx,frameY+FactoryPhysics.GuardStart.y*fy,
+                (FactoryPhysics.GuardEnd.x-FactoryPhysics.GuardStart.x)*fx,4*fy,Edge);
+            DrawWall(FactoryPhysics.ShieldStart,FactoryPhysics.ShieldEnd,4,Steel);
+            Box(machine,bedX,frameY+(FactoryPhysics.FloorY+8)*fy,bedWidth*fx,10*fy,Panel);
+            shaft=Box(machine,frameX+(FactoryPhysics.PressCenterX-FactoryPhysics.ShaftWidth*.5f)*fx,
+                frameY+FactoryPhysics.ShaftTopY*fy,FactoryPhysics.ShaftWidth*fx,12*fy,Steel);
+            shaftHighlight=Box(shaft,3*fx,0,5*fx,12*fy,new Color32(192,212,207,255));
             for(int i=0;i<FactoryPhysics.Capacity;i++)
             {
                 float size=FactoryPhysics.OreDiameter*fx;
                 var parent=new GameObject("Physical ore visual",typeof(RectTransform)).GetComponent<RectTransform>();
-                parent.SetParent(factory,false);parent.anchorMin=parent.anchorMax=new Vector2(0,1);
+                parent.SetParent(machine,false);parent.anchorMin=parent.anchorMax=new Vector2(0,1);
                 parent.pivot=new Vector2(.5f,.5f);parent.sizeDelta=new Vector2(size,size);
                 var orb=Art(parent,"ore0",0,0,size,size);
                 orb.rectTransform.anchorMin=orb.rectTransform.anchorMax=new Vector2(.5f,.5f);
                 orb.rectTransform.pivot=new Vector2(.5f,.5f);orb.rectTransform.anchoredPosition=Vector2.zero;
-                // A thin ore-coloured edge sits inside the flattened footprint.
-                // Keep it horizontal while the original sprite rolls independently.
                 var seam=Box(parent,0,0,size*.82f,size*.18f,Gold).GetComponent<Image>();
                 var edge=seam.rectTransform;
                 edge.anchorMin=edge.anchorMax=new Vector2(.5f,.5f);
@@ -244,15 +253,21 @@ namespace OrePress
                 seams.Add(seam);
                 parent.gameObject.SetActive(false);oreFrames.Add(parent);ores.Add(orb);
             }
-            ram=Art(factory,"ram",frameX+FactoryPhysics.PressLeft*fx,
+            ram=Art(machine,"ram",frameX+FactoryPhysics.PressLeft*fx,
                 frameY+(FactoryPhysics.PressHomeY-FactoryPhysics.PressHeight/2)*fy,
                 FactoryPhysics.PressWidth*fx,FactoryPhysics.PressHeight*fy).rectTransform;
             ramImage=ram.GetComponent<Image>();
             for(int i=0;i<FactoryPhysics.Capacity*2;i++)
             {
-                var grain=Box(factory,center,frameY+150*fy,2*fy,2*fy,Gold).GetComponent<Image>();
+                var grain=Box(machine,center,frameY+(FactoryPhysics.FloorY-14)*fy,2*fy,2*fy,Gold).GetComponent<Image>();
                 grain.rectTransform.pivot=new Vector2(.5f,.5f);
                 grain.gameObject.SetActive(false);sparks.Add(grain);
+            }
+            for(int i=0;i<4;i++)
+            {
+                var glint=Box(machine,center,0,3*fx,3*fy,Gold).GetComponent<Image>();
+                glint.rectTransform.pivot=new Vector2(.5f,.5f);
+                glint.gameObject.SetActive(false);mergeGlints.Add(glint);
             }
             pickup=Label(factory,rewardAge<.37f&&shownReward>0?"+$"+FactoryBalance.Format(shownReward):"",
                 8,20,Mathf.Min(w-16,204),39,30,Gold,TextAnchor.MiddleCenter,FontStyle.Bold);
@@ -263,12 +278,17 @@ namespace OrePress
             status.gameObject.AddComponent<Shadow>().effectDistance=new Vector2(1,-1);
         }
 
+        void DrawWall(Vector2 a,Vector2 b,float thickness,Color tint)
+        {
+            Box(machine,frameX+(a.x-thickness*.5f)*frameScaleX,frameY+a.y*frameScaleY,
+                thickness*frameScaleX,(b.y-a.y)*frameScaleY,tint);
+        }
         void DrawSurface(Vector2 a,Vector2 b,float thickness,bool belt)
         {
             Vector2 delta=(b-a)*frameScaleX;
             float x=frameX+a.x*frameScaleX,y=frameY+a.y*frameScaleY;
-            RectTransform t=belt?Art(factory,"belt",x,y,delta.magnitude,thickness*frameScaleY).rectTransform:
-                Box(factory,x,y,delta.magnitude,thickness*frameScaleY,Steel);
+            RectTransform t=belt?Art(machine,"belt",x,y,delta.magnitude,thickness*frameScaleY).rectTransform:
+                Box(machine,x,y,delta.magnitude,thickness*frameScaleY,Steel);
             t.pivot=new Vector2(0,1);
             t.localRotation=Quaternion.Euler(0,0,-Mathf.Atan2(delta.y,delta.x)*Mathf.Rad2Deg);
         }
@@ -414,6 +434,7 @@ namespace OrePress
             long gain=model.MergeGain;
             if(tier<0||!line.CanMergeTier(tier)||!model.Merge(_=>Persist()))return;
             if(!line.TryMerge(tier,out mergedId))Debug.LogError("ORE PRESS inventory/merge mismatch");
+            else feedback.PlayMerge(model.State.sound);
             lastUpgrade="MERGED  ·  +$"+FactoryBalance.Format(gain)+" PER PRESS";
             upgradeAge=0;Refresh();RenderPhysics();
         }
@@ -485,7 +506,9 @@ namespace OrePress
         {
             if(line==null||ram==null)return;
             float fx=frameScaleX,fy=frameScaleY;
+            machine.anchoredPosition=PressVisuals.ImpactShake(rewardAge)*Mathf.Min(1.6f,fy);
             var bodies=line.Active;
+            int mergeIndex=-1;
             poses.Clear();
             for(int i=0;i<bodies.Count;i++)
                 poses.Add(PressVisuals.Pose(bodies[i].PositionPixels,bodies[i].Compression));
@@ -494,8 +517,9 @@ namespace OrePress
             float visibleRam=PressVisuals.HeadY(line.RamY,poses);
             float ramTop=frameY+(visibleRam-FactoryPhysics.PressHeight/2)*fy;
             ram.anchoredPosition=new Vector2(frameX+FactoryPhysics.PressLeft*fx,-ramTop);
-            shaft.sizeDelta=new Vector2(18*fx,Mathf.Max(8*fy,ramTop-(frameY+36*fy)));
-            shaftHighlight.sizeDelta=new Vector2(4*fx,shaft.sizeDelta.y);
+            shaft.sizeDelta=new Vector2(FactoryPhysics.ShaftWidth*fx,
+                Mathf.Max(0,ramTop-(frameY+FactoryPhysics.ShaftTopY*fy)));
+            shaftHighlight.sizeDelta=new Vector2(5*fx,shaft.sizeDelta.y);
             for(int i=0;i<ores.Count;i++)
             {
                 var image=ores[i];var parent=oreFrames[i];bool visible=i<bodies.Count;parent.gameObject.SetActive(visible);
@@ -508,6 +532,10 @@ namespace OrePress
                 image.rectTransform.localRotation=Quaternion.Euler(0,0,body.Rotation);
                 bool justMerged=body.Id==mergedId&&upgradeAge<.32f;
                 float shine=justMerged?1-upgradeAge/.32f:0;
+                if(justMerged)mergeIndex=i;
+                // A brief palette flash makes the new tier legible without enlarging
+                // the art beyond the physical circle or hiding the press contact.
+                image.color=justMerged?Color.Lerp(Color.white,PressVisuals.ParticleColor(body.Tier,true),shine*.55f):Color.white;
                 if(pose.Height<1)shine=Mathf.Max(shine,(1-pose.Height)/(1-OreBody.MinimumCompression));
                 var seam=seams[i];
                 seam.gameObject.SetActive(shine>0);
@@ -516,6 +544,20 @@ namespace OrePress
                     var tint=PressVisuals.ParticleColor(body.Tier,true);
                     tint.a=shine*.92f;seam.color=tint;
                 }
+            }
+            for(int i=0;i<mergeGlints.Count;i++)
+            {
+                var glint=mergeGlints[i];
+                bool show=mergeIndex>=0&&upgradeAge<.24f;
+                glint.gameObject.SetActive(show);if(!show)continue;
+                float t=Mathf.Clamp01(upgradeAge/.24f);
+                float angle=(45+90*i)*Mathf.Deg2Rad;
+                Vector2 origin=poses[mergeIndex].Center;
+                Vector2 p=origin+new Vector2(Mathf.Cos(angle),Mathf.Sin(angle))*
+                    (FactoryPhysics.Radius*(1+.85f*t));
+                Color tint=PressVisuals.ParticleColor(bodies[mergeIndex].Tier,true);
+                tint.a=1-t;glint.color=tint;
+                glint.rectTransform.anchoredPosition=new Vector2(frameX+p.x*fx,-(frameY+p.y*fy));
             }
             float fade=Mathf.Clamp01(1-rewardAge/GrainLife);
             for(int i=0;i<sparks.Count;i++)
@@ -542,7 +584,7 @@ namespace OrePress
                 upgradeAge<1.15f?lastUpgrade:inletBusy?"INLET BUSY":
                 !model.State.started?"Tap ADD ORE to start":
                 model.State.bought==0&&model.State.stageIncome==0?"The press works automatically":
-                model.State.bought==0&&model.State.stageIncome<=40?"Each hit pays. Your ore stays.":"";
+                model.State.bought==0&&model.State.stageIncome<=4*FactoryBalance.OreValue(0)?"Each hit pays. Your ore stays.":"";
             ramImage.color=rewardAge<.038f?new Color(1f,.94f,.8f,1f):Color.white;
         }
         bool Persist()

@@ -10,11 +10,11 @@ namespace OrePress.Presentation
     public sealed class PressFeedback : IDisposable
     {
         public const int SampleRate=24000;
-        public const float StrikeDuration=.136f;
+        public const float StrikeDuration=.118f;
         public const float CoinAmplitude=.027f;
         public const float PressAmplitude=.49f;
         readonly AudioSource source;
-        readonly AudioClip strikeClip, addClip;
+        readonly AudioClip strikeClip, addClip, mergeClip;
         public int LastStrokeId {get;private set;}=-1;
         public int AcceptedStrikes {get;private set;}
         public int StrikePlays {get;private set;}
@@ -28,6 +28,9 @@ namespace OrePress.Presentation
             source.playOnAwake=false;source.loop=false;source.spatialBlend=0;
             strikeClip=CreateClip("ORE Press - thump and quiet coin",true);
             addClip=CreateClip("ORE Press - ore placement",false);
+            var samples=BuildMergeSamples();
+            mergeClip=AudioClip.Create("ORE Press - merge",samples.Length,1,SampleRate,false);
+            mergeClip.SetData(samples,0);
         }
         public bool Apply(FactoryPhysics.PressImpact impact,FactoryModel model)
         {
@@ -39,7 +42,14 @@ namespace OrePress.Presentation
             foreach(var hit in impact.Hits)model.CreditCrush(hit.Tier);
             Total=model.State.cash-before;
             Position=impact.Position;
-            if(model.State.sound){PlayExclusive(strikeClip,.86f);StrikePlays++;}
+            if(model.State.sound)
+            {
+                // One exclusive voice, with a slightly lower pitch for a heavier
+                // batch. No additional impact/coin clips or per-ore volume boost.
+                PlayExclusive(strikeClip,.86f,Mathf.Lerp(1.04f,.93f,
+                    Mathf.Clamp01((impact.Hits.Count-1)/8f)));
+                StrikePlays++;
+            }
             return true;
         }
         public void PlayAdd(bool sound)
@@ -48,11 +58,15 @@ namespace OrePress.Presentation
             // if the channel is free; it cannot interrupt a strike or add another voice.
             if(sound&&source!=null&&!source.isPlaying)PlayExclusive(addClip,.48f);
         }
-        void PlayExclusive(AudioClip clip,float volume)
+        public void PlayMerge(bool sound)
+        {
+            if(sound&&source!=null&&!source.isPlaying)PlayExclusive(mergeClip,.42f);
+        }
+        void PlayExclusive(AudioClip clip,float volume,float pitch=1f)
         {
             if(source==null)return;
             source.Stop();
-            source.clip=clip;source.volume=volume;source.pitch=1;source.loop=false;
+            source.clip=clip;source.volume=volume;source.pitch=pitch;source.loop=false;
             source.Play();
         }
         public void Stop(){if(source!=null)source.Stop();}
@@ -95,11 +109,25 @@ namespace OrePress.Presentation
             }
             return samples;
         }
+        public static float[] BuildMergeSamples()
+        {
+            const float duration=.11f;
+            var samples=new float[Mathf.CeilToInt(SampleRate*duration)];
+            for(int i=0;i<samples.Length;i++)
+            {
+                float t=i/(float)SampleRate;
+                float envelope=Mathf.Clamp01(t/.004f)*Mathf.Clamp01((duration-t)/.02f)*Mathf.Exp(-t*25);
+                float phase=2*Mathf.PI*(380*t+210*t*t/duration);
+                samples[i]=.21f*Mathf.Sin(phase)*envelope;
+            }
+            return samples;
+        }
         public void Dispose()
         {
-            Stop();if(source!=null&&(source.clip==strikeClip||source.clip==addClip))source.clip=null;
+            Stop();if(source!=null&&(source.clip==strikeClip||source.clip==addClip||source.clip==mergeClip))source.clip=null;
             if(strikeClip!=null)UnityEngine.Object.Destroy(strikeClip);
             if(addClip!=null)UnityEngine.Object.Destroy(addClip);
+            if(mergeClip!=null)UnityEngine.Object.Destroy(mergeClip);
         }
     }
 }

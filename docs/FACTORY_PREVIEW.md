@@ -1,4 +1,12 @@
-# Factory preview v0.8 — readable upgrades and continuous production (development-only)
+# Factory preview v0.9 — lively press and taller chamber (development-only)
+
+## v0.9 changes
+
+- The original short infeed and guide retain their relative collision geometry. The bed and infeed translate down 40 design pixels, the ram thickens from 16 to 24, the shaft widens from 18 to 24, and the frame height increases from 184 to 224. Rendered walls use the physical endpoints.
+- Once the ore recovers its shape, the rising press releases a bounded upward/lateral kick and roll. The lowest speed and sparse chamber allow the largest hop; full chambers and rapid strokes get smaller kicks. Weak centering during the roll preserves motion, while edge/lip clearing remains active. Same body, same tier, same contact-only income.
+- A short machine-only recoil, original palette merge glints and quiet exclusive merge sound; a shorter press clip with subtle batch-dependent pitch. The cash, buttons and navigation stay still. No new currency, purchase, or mechanic.
+- Owner-approved tier-1 income is $1, tripling for ten tiers. Existing prices and stage targets are unchanged. Older v0.8 timing/economy measurements used the former $10 starter and must not be interpreted as current measurements.
+- New tests cover release motion, launch bounds, frame geometry and current payouts; actual Unity validation remains pending. See [improvement log](IMPROVEMENT_LOG.md).
 
 ## v0.8 changes
 
@@ -26,7 +34,7 @@ The supplied 22.8-second recording of v0.4 shows a persistent pile of 20 copies 
 
 ## Runtime acceptance checklist
 Use Unity 6.7 LTS and the existing SampleScene, optionally select a 9:16 Game view. New profile:
-1. Start at zero; tap ADD ORE · FREE. The existing button reacts immediately, one body appears and the paid price replaces FREE. With SOUND OFF, watch one ore travel from the belt: the head visually meets the flattened ore, its bottom stays planted, colored grains fly sideways, one +$10 popup appears and the same body recovers as the head retracts. Repeat with sound enabled; listen for a short impact and quiet coin tail.
+1. Start at zero; tap ADD ORE · FREE. The existing button reacts immediately, one body appears and the paid price replaces FREE. With SOUND OFF, watch one ore travel from the belt: the head visually meets the flattened ore, its bottom stays planted, colored grains fly sideways, one +$1 popup appears and the same body recovers, then hops and rolls as the head retracts. Repeat with sound enabled; listen for a short impact and quiet coin tail. At high speed the hop should become smaller rather than trap an ore under the ram.
 2. Buy a second body once affordable. Count in the scene equals owned count; no unlimited FEED button. Repeat acquisitions and merge; each purchase increases by one, merge decreases by one and increases tier.
 3. Reopen without clearing saves. Restore exactly the owned tier counts, retain paid-price control and cash; no offline payout.
 4. Test stacked/mixed-tier ores, then 20 owned ores at maximum speed. Check one combined popup and one audio playback per accepted strike; lower stacked ores earn too, unarrived ores do not. Verify repeated cash, stable bodies, no penetration/jam, readable single cash popup, and no sound buildup. Check portrait header, ADD ORE and the compact upgrade row fit without crowding the chamber. Toggle SOUND OFF; cash still increases.

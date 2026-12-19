@@ -19,3 +19,8 @@ The first purchase gives a clear physical object. The main weakness is what happ
 ## Balance interpretation
 
 At the first matching pair, two tier-1 bodies pay 20 in a full stroke and one tier-2 pays 30. The 100 merge costs ten full strokes of incremental value. Another 43 purchase adds the same 10 for less cash, but takes another slot. This is worth showing. It does not establish an optimal strategy. In the fixed scripts the first speed purchases did not beat merge-first. These scripts are not estimates of human retention. Stage resets, talents, gacha effects and monetization remain outside the measured loop.
+
+
+## v0.9 owner feedback and code diagnosis
+
+The owner reports stationary ores and unsatisfying press proportions. v0.8 targeted ordered bed slots with a strong horizontal velocity controller, while the upstroke kick was only 1.45–1.75 world units/s vertically and .46 horizontally. In isolation at 2.2x gravity that vertical kick yields about 1–1.4 design pixels of lift. The new release aims for a visible hop and actual rotation, with reduced centering in the middle and reduced launch height as speed/density increases. Taller framing and a thicker head make the travel more legible. This is a code diagnosis, not a new user study. The $1 income change also makes the first $35 purchase require 35 hits instead of four; all older pacing comparisons used the old $10 baseline. Prices remain at the owner-approved working values and need a later balance pass.
