@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using UnityEngine;
@@ -72,7 +73,8 @@ namespace OrePress
         Button buyButton, mergeButton, speedButton, shopButton, evolutionButton;
         float rewardAge=10, rootWidth, rootHeight, popupWidth;
         float frameX,frameY,frameScaleX,frameScaleY,progressWidth,factoryHeight;
-        bool paused,focused=true,settings;
+        bool paused,focused=true,settings,loading=true;
+        FactoryLoadingView loadingView;
         Vector2 lastSize;
         Rect lastSafe;
         string modal = "";
@@ -85,25 +87,35 @@ namespace OrePress
             new GameObject("ORE PRESS - Development Preview").AddComponent<FactoryPreview>();
 #endif
         }
-        void Start()
+        IEnumerator Start()
         {
             if(Application.isMobilePlatform)Screen.orientation=ScreenOrientation.Portrait;
             font=Resources.Load<Font>("OrePressArt/forge_pixel");customFont=font!=null;
             if(!customFont)font=Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            if(EventSystem.current==null)
+            {
+                var ev=new GameObject("ORE PRESS Input",typeof(EventSystem),typeof(InputSystemUIInputModule));
+                ev.GetComponent<InputSystemUIInputModule>().AssignDefaultActions();
+            }
+            loadingView=new FactoryLoadingView(transform,font);
+            loadingView.SetProgress(.12f);
+            yield return null;
+            // Detect the platform's offline state. A production internet-service
+            // probe is still TBD; reachability is not proof of end-to-end connectivity.
+            yield return WaitForReachability();
             CreateRoundedSurface();
             save=new FactorySave(Path.Combine(Application.persistentDataPath,"factory-preview-v1"));
             model=new FactoryModel(save.Load());
+            loadingView.SetProgress(.36f);
+            yield return null;
             art=new FactoryArt();
             line=new FactoryPhysics();
             line.RestoreInventory(model.State.ores);
             line.Crushed+=OnOreCrushed;
             audioSource=gameObject.AddComponent<AudioSource>();
             feedback=new PressFeedback(audioSource);
-            if(EventSystem.current==null)
-            {
-                var ev=new GameObject("ORE PRESS Input",typeof(EventSystem),typeof(InputSystemUIInputModule));
-                ev.GetComponent<InputSystemUIInputModule>().AssignDefaultActions();
-            }
+            loadingView.SetProgress(.72f);
+            yield return null;
             var canvasObject=new GameObject("Factory Canvas",typeof(RectTransform),typeof(Canvas),typeof(GraphicRaycaster));
             canvasObject.transform.SetParent(transform,false);
             var canvas=canvasObject.GetComponent<Canvas>();
@@ -116,6 +128,26 @@ namespace OrePress
             var background=backdrop.GetComponent<Image>();background.sprite=art.Get("forgeBackdrop");
             background.color=Color.white;background.raycastTarget=false;
             Fit();
+            while(root==null){yield return null;Fit();}
+            // The UI and inventory are now fully initialized, but production and
+            // interaction stay blocked until the actual completed bar is displayed.
+            loadingView.SetProgress(1f);
+            while(!loadingView.Filled)yield return null;
+            yield return null;
+            yield return WaitForReachability();
+            Fit();
+            loadingView.Dispose();loadingView=null;loading=false;
+        }
+
+        IEnumerator WaitForReachability()
+        {
+            while(Application.internetReachability==NetworkReachability.NotReachable)
+            {
+                loadingView.ShowOffline();
+                yield return new WaitUntil(()=>loadingView.RetryRequested);
+                loadingView.ResumeLoading();
+                yield return null;
+            }
         }
 
         void Fit()
@@ -498,7 +530,7 @@ namespace OrePress
         }
         void AddOre()
         {
-            if(settings||line==null||!line.CanAdd)return;
+            if(loading||settings||line==null||!line.CanAdd)return;
             var result=model.AddOre(_=>Persist());
             if(result!=AddOreResult.Rejected)
             {
@@ -511,7 +543,7 @@ namespace OrePress
         }
         void MergeOre()
         {
-            if(settings||line==null)return;
+            if(loading||settings||line==null)return;
             int tier=model.MergeTier;
             long gain=model.MergeGain;
             if(tier<0||!line.CanMergeTier(tier)||!model.Merge(_=>Persist()))return;
@@ -522,7 +554,7 @@ namespace OrePress
         }
         void UpgradeSpeed()
         {
-            if(settings||!model.UpgradeSpeed(_=>Persist()))return;
+            if(loading||settings||!model.UpgradeSpeed(_=>Persist()))return;
             mergedId=-1;
             lastUpgrade="PRESS SPEED  ·  LEVEL "+model.State.speed;
             upgradeAge=0;Refresh();RenderPhysics();
@@ -539,6 +571,7 @@ namespace OrePress
         }
         void Update()
         {
+            if(loading){loadingView?.Tick(Time.unscaledDeltaTime);return;}
             if(model==null||art==null||line==null)return;
             Fit();
             UpdateBuyPulse();
@@ -758,11 +791,12 @@ namespace OrePress
             Label(panel,"PICKAXE: "+FactoryBalance.Format(model.State.pickaxe)+"    KEY: "+FactoryBalance.Format(model.State.keys),24,288,popupWidth-48,65,20,Gold,TextAnchor.MiddleCenter);
             MakeButton(panel,"HOME",24,493,popupWidth-48,65,Mint,ClosePopup,21,Ink);
         }
-        void OnApplicationPause(bool value){paused=value;if(value){buyPressed=false;feedback?.Stop();Persist();}}
-        void OnApplicationFocus(bool value){focused=value;if(!value){buyPressed=false;feedback?.Stop();Persist();}}
-        void OnApplicationQuit(){Persist();}
+        void OnApplicationPause(bool value){paused=value;if(value){buyPressed=false;feedback?.Stop();if(!loading)Persist();}}
+        void OnApplicationFocus(bool value){focused=value;if(!value){buyPressed=false;feedback?.Stop();if(!loading)Persist();}}
+        void OnApplicationQuit(){if(!loading)Persist();}
         void OnDestroy()
         {
+            loadingView?.Dispose();
             if(line!=null){line.Crushed-=OnOreCrushed;line.Dispose();}
             art?.Dispose();
             feedback?.Dispose();
