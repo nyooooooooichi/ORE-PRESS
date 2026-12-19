@@ -2,6 +2,8 @@
 
 Date: 2026-12-18. Unity 6.7 LTS (6000.7.0f1) project initialized by the owner and synced to GitHub. v0.7 retains the permanent physical ore loop and footprint-wide repeated payouts; increases ore size, anchors the squash and visible ram to the bed, shortens impact audio, and opens the central factory area with compact English controls. Unity compile/build and PlayMode checks remain pending. See [factory preview](FACTORY_PREVIEW.md).
 
+Update 2026-12-19 · v0.8 fixes burst and gradual feeding, speed progression, presentation and write failure behavior. [External checks](IMPROVEMENT_LOG.md) do not close the Unity validation gate. See [roadmap](DEVELOPMENT_ROADMAP.md).
+
 ## Technology direction
 - Unity 6, C#, 2D portrait. Select and pin an exact installed Unity 6 patch and compatible packages when the actual editor can initialize the project. Commit generated project settings and Unity .meta files; never hand-fabricate editor version or generated metadata.
 - Keep simulation, economy, progression and gacha in testable C# domain code without scene or SDK dependencies. Separate UI and visual animation from economic state.

@@ -1,4 +1,8 @@
-# Factory preview v0.7 — grounded squash and compact UI (development-only)
+# Factory preview v0.8 — readable upgrades and continuous production (development-only)
+
+## v0.8 changes
+
+The short belt shifts four design pixels left. A higher guard tip and a clearance-gated physical impulse at the packed receiver address separate jams. Late press upgrades now have distinct timings through level 20. Failed speed saves roll back. The ADD meter, merge result and gain preview, level, short contextual hints and one-time clear notice keep the working area free. The payout label follows the group and lasts up to .37 seconds. The ram sampling rectangle removes transparent padding, and a thin palette highlight tracks the compressed or freshly merged body. See [comparison, methods and limits](IMPROVEMENT_LOG.md).
 
 ## Owner feedback
 The supplied 22.8-second recording of v0.4 shows a persistent pile of 20 copies despite only 3 owned ores, CASH $11.33K unchanged, and the head repeatedly reversing without a successful crush. The owner explicitly rejected consumable ore and the collection bin. Purchased ore must remain in the working area and pay each time it is pressed.
@@ -27,7 +31,7 @@ Use Unity 6.7 LTS and the existing SampleScene, optionally select a 9:16 Game vi
 3. Reopen without clearing saves. Restore exactly the owned tier counts, retain paid-price control and cash; no offline payout.
 4. Test stacked/mixed-tier ores, then 20 owned ores at maximum speed. Check one combined popup and one audio playback per accepted strike; lower stacked ores earn too, unarrived ores do not. Verify repeated cash, stable bodies, no penetration/jam, readable single cash popup, and no sound buildup. Check portrait header, ADD ORE and the compact upgrade row fit without crowding the chamber. Toggle SOUND OFF; cash still increases.
 
-## Validation status
+## Historical validation status for v0.7
 Updated/added PlayMode tests: permanent ore identity and repeated revenue, real contact and batch dedupe, stacked mixed tiers (10 + 30 + 90 = 130), rapid 20-body batches, one sound per batch, muted single ore traverses the belt and shows grounded crush and recovery, save/reopen/merge, restore slot clearance, visual stack projection and compact layout at four sizes.
 Static review performed: balanced C# delimiters; source-equivalent calculations of all 1,330 pair distances for restore counts 1–20 (minimum positive circle clearance ~0.827 design px); 12 inlet slots (minimum pair clearance 1.4px and centerline obstacle clearance 3.2px beyond the radius); floor-anchored single/stack projection (0.12px visible face clearance on an aligned compressed two-ore stack); layout dimensions at 540×840, 540×960, 540×1170 and 960×620. An independently seeded source-equivalent waveform calculation (not C# execution or playback) produced approximately 3,265 samples, peak ~0.639 and zero clipped samples. No economy or save source file changed.
 **Not run:** this environment has no Unity Editor or C# compiler. Unity compilation, PlayMode execution, actual game view, perceived audio and hands-on feel remain unverified. All numerical checks above are static approximations, not a running Unity physics simulation or proof against dynamic jams.

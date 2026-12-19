@@ -8,6 +8,10 @@ namespace OrePress.Presentation
     // The live circle collider and physical ram stay at their safe contact positions.
     public static class PressVisuals
     {
+        // One label follows the hit centroid, with a safe inset at either edge.
+        public static float RewardLeft(float center,float labelWidth,float roomWidth) =>
+            Mathf.Clamp(center-labelWidth*.5f,8,roomWidth-labelWidth-8);
+
         public const float SpreadFactor=.50f;
         public readonly struct OrePose
         {

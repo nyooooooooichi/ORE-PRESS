@@ -29,17 +29,25 @@ namespace OrePress.Physics
         public static int BedRowCapacity => Mathf.FloorToInt((ReceiverEnd.x-ReceiverStart.x-4f)/RestoreSpacing);
         public static float BraceSeconds(float cycle) => Mathf.Clamp(cycle*.045f,.025f,.047f);
         public static float ImpactSeconds(float cycle) => Mathf.Clamp(cycle*.054f,.042f,.064f);
-        public static float ApproachSeconds(float cycle) => Mathf.Max(.075f,cycle*.30f);
-        public static float LiftSeconds(float cycle) => Mathf.Max(.075f,cycle*.33f);
-        public static readonly Vector2 FeedStart = new Vector2(7,99);
-        public static readonly Vector2 FeedEnd = new Vector2(34,105);
+        // Allocate one whole solver step per late grade, alternating descent
+        // and lift. A fractional reduction alone disappears at 120 Hz.
+        static int FastSteps(float cycle) => Mathf.Clamp(Mathf.FloorToInt((.32f-cycle)*100f+.5f),0,8);
+        public static float ApproachSeconds(float cycle) => cycle>=.32f ? cycle*.30f :
+            (.32f*.30f - (FastSteps(cycle)/2)*FixedStep);
+        public static float LiftSeconds(float cycle) => cycle>=.32f ? cycle*.33f :
+            (.32f*.33f - ((FastSteps(cycle)+1)/2)*FixedStep);
+        static float WaitSeconds(float cycle) => Mathf.Max(.32f,cycle)*.09f;
+        // Keep the 27x6 belt run. The wider exit and higher guard tip
+        // prevent two circles bridging the belt lip and the vertical shield.
+        public static readonly Vector2 FeedStart = new Vector2(3,99);
+        public static readonly Vector2 FeedEnd = new Vector2(30,105);
         public static readonly Vector2 GuideStart = new Vector2(5,118);
         public static readonly Vector2 GuideEnd = new Vector2(63,FloorY);
         public static readonly Vector2 ReceiverStart = GuideEnd;
         public static readonly Vector2 ReceiverEnd = new Vector2(296,FloorY);
         public static readonly Vector2 LeftWallStart = new Vector2(3,33), LeftWallEnd = new Vector2(3,124);
         public static readonly Vector2 RightWallStart = new Vector2(298,43), RightWallEnd = new Vector2(298,172);
-        public static readonly Vector2 ShieldStart = new Vector2(62,29), ShieldEnd = new Vector2(62,116);
+        public static readonly Vector2 ShieldStart = new Vector2(62,29), ShieldEnd = new Vector2(62,87);
         public static readonly Vector2 GuardStart = new Vector2(3,29), GuardEnd = new Vector2(61,29);
         // Larger circles are kept clear of the inlet guard, belt and vertical shield.
         // Three columns have room for the full physical diameter, even during rapid buys.
@@ -182,8 +190,10 @@ namespace OrePress.Physics
             int n=0;foreach(var ore in bodies)if(ore.Tier==tier&&++n>=2)return true;
             return false;
         }
-        public bool TryMerge(int tier)
+        public bool TryMerge(int tier) => TryMerge(tier,out _);
+        public bool TryMerge(int tier,out int resultId)
         {
+            resultId=-1;
             if(!CanMergeTier(tier))return false;
             OreBody first=null,second=null;
             foreach(var ore in bodies)
@@ -191,7 +201,7 @@ namespace OrePress.Physics
             // Merge is the sole gameplay action that reduces body count; the other body
             // becomes the higher tier at its existing physical position.
             if(second.Arrived&&!first.Arrived){var temp=first;first=second;second=temp;}
-            first.Tier++;
+            first.Tier++;resultId=first.Id;
             struck.Remove(second);chamber.Remove(second);bodies.Remove(second);
             second.Shape.enabled=false;second.Body.simulated=false;UnityEngine.Object.Destroy(second.gameObject);
             return true;
@@ -200,8 +210,17 @@ namespace OrePress.Physics
         public void Advance(float seconds,float cycle)
         {
             if(disposed||seconds<=0||float.IsNaN(seconds)||float.IsInfinity(seconds))return;
-            accumulator+=Mathf.Min(.1f,seconds);cycle=Mathf.Max(.32f,cycle);
-            int steps=0;while(accumulator>=FixedStep&&steps++<16){accumulator-=FixedStep;Step(cycle);}
+            accumulator+=Mathf.Min(.1f,seconds);cycle=Mathf.Max(.24f,cycle);
+            int steps=0;
+            while(accumulator>=FixedStep&&steps++<16)
+            {
+                accumulator-=FixedStep;
+                bool striking=stroke==Stroke.Strike;
+                Step(cycle);
+                // A slow display frame can otherwise consume the entire flat pose.
+                // Keep pending solver time; never manufacture another hit or reward.
+                if(striking&&stroke==Stroke.Impact&&accumulator>=ImpactSeconds(cycle))break;
+            }
         }
         // A press visual holds flat exactly while the head is in its impact phase;
         // recovery begins only when the physical head starts retracting.
@@ -242,6 +261,15 @@ namespace OrePress.Physics
             foreach(var ore in bodies)
             {
                 var p=ore.PositionPixels;
+                // With a packed bottom row the incoming circle can wedge against
+                // the first resident just outside the payable footprint. Roll it
+                // over the lip with a physical impulse while the head is clear.
+                if(bodies.Count>BedRowCapacity && p.x<ReceiverStart.x && p.x>=ReceiverStart.x-Radius &&
+                    p.y>FloorY-OreDiameter*1.25f && ore.Body.linearVelocity.sqrMagnitude<.16f &&
+                    RamY+PressHeight*.5f<FloorY-3*OreDiameter)
+                {
+                    ore.Body.AddForce(new Vector2(1.05f,5.9f)*ore.Body.mass,ForceMode2D.Impulse);
+                }
                 if(p.x>=ReceiverStart.x-Radius*.25f&&p.x<=ReceiverEnd.x&&p.y>FloorY-3*OreDiameter)
                     chamber.Add(ore);
                 else if(ore.Shape.IsTouching(feed))Drive(ore.Body,3.6f,17f);
@@ -262,7 +290,7 @@ namespace OrePress.Physics
             switch(stroke)
             {
                 case Stroke.Waiting:
-                    if(phaseTime>=cycle*.09f&&HasReadyOre())
+                    if(phaseTime>=WaitSeconds(cycle)&&HasReadyOre())
                     {
                         strokeId++;stroke=Stroke.Approach;phaseTime=0;
                         approachStartY=RamY;struck.Clear();
