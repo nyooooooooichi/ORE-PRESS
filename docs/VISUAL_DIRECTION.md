@@ -43,3 +43,7 @@ Owner supplied a Coin Bonus screenshot as a visual reference. Adopt only its gen
 - Original Forge Pixel TrueType lettering is generated from seven-row glyph geometry in `Tools/generate_forge_font.py` (requires Python and fontTools). The resource is checked in; Unity imports it automatically. The fallback remains Unity's legacy built-in font.
 - Stepped chamfered nine-slice control skin, larger ore and action icons, independent price plaque within the same ADD ORE hit target, emphasized cash/stage progress, more recognizable navigation. Keep the original single full-width ADD ORE, compact MERGE/PRESS SPEED row and three-tab navigation. This is not a change to feature unlocks or input behavior.
 - Same factory bounds, ore sizes, collider positions and payment timing as v0.11. Actual Unity Canvas, font import, device rendering and subjective visual comparison remain pending.
+
+## v0.13 — Loading screen key art
+
+Owner approved original AI-generated portrait hydraulic-forge key art and a separate transparent copper/steel ORE PRESS title logo. Retain both exact PNG sources as Unity TextAssets (`loading_background.bytes`, `loading_logo.bytes`) to preserve alpha and avoid importer compression. The logo is centered in the upper safe area; the lower safe area has only a metal-rimmed amber progress bar during normal startup. The image maintains its aspect ratio, cropping to cover the portrait area, with a centered portrait preview on wide displays. No extra normal-loading text or badges.
