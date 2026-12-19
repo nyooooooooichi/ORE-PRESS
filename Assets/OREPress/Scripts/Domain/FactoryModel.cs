@@ -20,7 +20,7 @@ namespace OrePress.Domain
         public static long OreValue(int tierIndex)
         {
             if (tierIndex < 0 || tierIndex >= MaxTier) throw new ArgumentOutOfRangeException(nameof(tierIndex));
-            return (long)(10 * Math.Pow(3, tierIndex));
+            return (long)(Math.Pow(3, tierIndex));
         }
         public static long BuyCost(int bought) => Cost(35, 1.22, bought);
         public static long MergeCost(int tierIndex) => Cost(100, 1.9, tierIndex);
