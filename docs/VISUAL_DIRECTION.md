@@ -34,3 +34,12 @@ These are independently rendered **v0.2 layout mockups**, not screenshots of a r
 ![Wide layout mockup](visual_preview_wide.png)
 
 Unity Editor compilation and device rendering still require actual runtime verification.
+
+## v0.12 — Forge Steel visual refinement
+
+Owner supplied a Coin Bonus screenshot as a visual reference. Adopt only its general qualities: dimensional pixel controls, bold legible text, a cohesive industrial environment and high-contrast local payouts. Do not trace its artwork, recreate its chamber or navigation, or reproduce its proprietary UI composition.
+
+- Original dark teal workshop plating, subdued rivets and central light, with no boxed inset behind the playfield. Procedural point-sampled steel rails, bed, walls and amber-trimmed press face are drawn within the existing geometry. The retained original ore, conveyor, support and icon atlas remains in use.
+- Original Forge Pixel TrueType lettering is generated from seven-row glyph geometry in `Tools/generate_forge_font.py` (requires Python and fontTools). The resource is checked in; Unity imports it automatically. The fallback remains Unity's legacy built-in font.
+- Stepped chamfered nine-slice control skin, larger ore and action icons, independent price plaque within the same ADD ORE hit target, emphasized cash/stage progress, more recognizable navigation. Keep the original single full-width ADD ORE, compact MERGE/PRESS SPEED row and three-tab navigation. This is not a change to feature unlocks or input behavior.
+- Same factory bounds, ore sizes, collider positions and payment timing as v0.11. Actual Unity Canvas, font import, device rendering and subjective visual comparison remain pending.

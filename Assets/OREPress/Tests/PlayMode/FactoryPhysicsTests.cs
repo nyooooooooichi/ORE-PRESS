@@ -22,6 +22,21 @@ namespace OrePress.Tests
             }
         }
 
+        [Test] public void IndustrialArtResourcesKeepPixelSamplingAndGlyphCoverage()
+        {
+            var forgeFont=Resources.Load<Font>("OrePressArt/forge_pixel");
+            Assert.That(forgeFont,Is.Not.Null);
+            foreach(char c in "ADD ORE · FREE $15 STAGE 1 CLEAR +$1 SHOP · LOCKED Need 2 matching ores •")
+                Assert.That(forgeFont.HasCharacter(c),Is.True,"Missing glyph: "+c);
+            using(var art=new FactoryArt())
+            {
+                foreach(string key in new[]{"forgeBackdrop","forgeRail","forgeWall","forgeRam","forgeBed","ore0","belt"})
+                    Assert.That(art.Get(key).texture.filterMode,Is.EqualTo(FilterMode.Point),key);
+                Assert.That(art.Get("forgeRam").rect.size,Is.EqualTo(new Vector2(158,27)));
+                Assert.That(art.Get("forgeBackdrop").rect.size,Is.EqualTo(new Vector2(180,320)));
+            }
+        }
+
         [UnityTest] public IEnumerator OneOreSurvivesAndPaysAgainOnLaterStrokes()
         {
             var model=new FactoryModel();model.AddOre(_=>true);
