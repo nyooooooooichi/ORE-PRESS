@@ -37,6 +37,52 @@ namespace OrePress.Tests
             }
         }
 
+        [Test] public void MergeVisualReceiptMatchesRealBodiesAndDoesNotPay()
+        {
+            var line=new FactoryPhysics();
+            try
+            {
+                line.RestoreInventory(new[]{2,0,0,0,0,0,0,0,0,0});
+                int hits=0;line.Crushed+=_=>hits++;
+                var a=line.Active[0];var b=line.Active[1];
+                Vector2 first=a.PositionPixels,second=b.PositionPixels;
+                int consumedId=b.Id;
+                Assert.That(line.TryMerge(0,out int resultId,out var visual),Is.True);
+                Assert.That(resultId,Is.EqualTo(a.Id));
+                Assert.That(visual.ConsumedId,Is.EqualTo(consumedId));
+                Assert.That(visual.ResultOrigin,Is.EqualTo(first));
+                Assert.That(visual.ConsumedOrigin,Is.EqualTo(second));
+                Assert.That(visual.SourceTier,Is.Zero);
+                Assert.That(line.Active.Count,Is.EqualTo(1));
+                Assert.That(line.Active[0],Is.SameAs(a));
+                Assert.That(a.Tier,Is.EqualTo(1));
+                Assert.That(a.PositionPixels,Is.EqualTo(first));
+                Assert.That(hits,Is.Zero);
+                Assert.That(line.TryMerge(0,out _,out _),Is.False);
+            }
+            finally{line.Dispose();}
+        }
+        [Test] public void MergeGatherConvergesAndBurstFadesAtExactEndpoints()
+        {
+            Vector2 start=new Vector2(16,60),destination=new Vector2(196,194);
+            Assert.That(PressVisuals.MergeSourcePosition(start,destination,0),Is.EqualTo(start));
+            Assert.That(PressVisuals.MergeSourcePosition(start,destination,PressVisuals.MergeGatherSeconds),Is.EqualTo(destination));
+            float last=0;
+            for(int i=0;i<=20;i++)
+            {
+                float t=PressVisuals.MergeGatherFraction(PressVisuals.MergeGatherSeconds*i/20f);
+                Assert.That(t,Is.InRange(last,1f));last=t;
+            }
+            Assert.That(PressVisuals.MergeFlash(0),Is.Zero);
+            Assert.That(PressVisuals.MergeFlash(PressVisuals.MergeGatherSeconds),Is.EqualTo(1f));
+            Assert.That(PressVisuals.MergeFlash(PressVisuals.MergeVisualSeconds),Is.Zero);
+            Assert.That(PressVisuals.MergeBurstRadius(PressVisuals.MergeVisualSeconds),
+                Is.GreaterThan(PressVisuals.MergeBurstRadius(PressVisuals.MergeGatherSeconds)));
+            var samples=PressFeedback.BuildMergeSamples();
+            Assert.That(samples.Length,Is.EqualTo(Mathf.CeilToInt(PressFeedback.SampleRate*.18f)));
+            foreach(float sample in samples)Assert.That(sample,Is.InRange(-.92f,.92f));
+        }
+
         [UnityTest] public IEnumerator OneOreSurvivesAndPaysAgainOnLaterStrokes()
         {
             var model=new FactoryModel();model.AddOre(_=>true);
